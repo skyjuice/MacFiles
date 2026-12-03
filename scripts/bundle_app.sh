@@ -199,6 +199,16 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
 </plist>
 EOF
 
-echo "==> Code-signing ${BUNDLE_DIR}..."
-codesign --force --deep --sign - "$BUNDLE_DIR" >/dev/null 2>&1 || true
+SIGN_IDENTITY="${APPLE_SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1 || true)"
+fi
+
+if [[ -n "$SIGN_IDENTITY" ]]; then
+  echo "==> Code-signing ${BUNDLE_DIR} with ${SIGN_IDENTITY}..."
+  codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+else
+  echo "==> Ad-hoc code-signing ${BUNDLE_DIR}..."
+  codesign --force --deep --sign - "$BUNDLE_DIR" >/dev/null 2>&1 || true
+fi
 echo "==> Built ${BUNDLE_DIR} (v${VERSION})"

@@ -1,0 +1,60 @@
+name: Release macOS Installers
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build Universal macOS (.dmg & .pkg)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust targets (Apple Silicon + Intel)
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Run unit and integration tests
+        run: cargo test
+
+      - name: Build Apple Silicon & Intel release binaries
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+
+      - name: Create Universal macOS binary
+        run: |
+          mkdir -p target/release
+          lipo -create \
+            target/aarch64-apple-darwin/release/macfiles \
+            target/x86_64-apple-darwin/release/macfiles \
+            -output target/release/macfiles
+          lipo -info target/release/macfiles
+
+      - name: Bundle MacFiles.app, DMG, and PKG installers
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/bundle_app.sh --skip-build
+          TAG="${GITHUB_REF_NAME:-v0.1.0}"
+          ./scripts/build_dmg.sh --skip-bundle
+          mv MacFiles.dmg "MacFiles-${TAG}-universal.dmg"
+          ./scripts/build_pkg.sh --skip-bundle
+          mv MacFiles-*.pkg "MacFiles-${TAG}-universal.pkg"
+          shasum -a 256 "MacFiles-${TAG}-universal.dmg" "MacFiles-${TAG}-universal.pkg" > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            MacFiles-*-universal.dmg
+            MacFiles-*-universal.pkg
+            SHA256SUMS.txt
