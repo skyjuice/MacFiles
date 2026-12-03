@@ -3,20 +3,22 @@
 //! Windows Deploy Receipts, and File Explorer actions.
 
 use crate::bridge::{
-    find_matching_rule, make_inbound_record, make_outbound_record, now_ms, route_inbox_file,
-    run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders, stage_to_sharepoint,
-    InboxLedger, TransferHistory,
+    find_matching_rule, make_inbound_record, make_outbound_record, make_transfer_id, now_ms,
+    route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders,
+    stage_to_sharepoint, InboxLedger, TransferHistory,
 };
 use crate::fs_service::{
-    compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file, rename_entry,
+    compare_dirs, compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file,
+    rename_entry, sync_diff_direction, transfer_entries,
 };
 use crate::macos::{autostart, launcher};
 use crate::model::{
-    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, FileEntry,
-    FilePreview, InboxItem, OneDriveLibrary, PackageMode, QuickPlace, RouteAction, RouteResult,
-    ServerTarget, StageResult, SurfaceStyle, TerminalApp, TransferRecord,
+    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DiffSyncResult,
+    DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary, PackageMode,
+    PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget, StageResult,
+    SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord, TransferStatus,
 };
-use crate::paths::{detect_onedrive_libraries, normalize_input_path};
+use crate::paths::{detect_onedrive_libraries, display_name, is_subpath, normalize_input_path};
 use crate::storage::JsonStore;
 use crate::watcher::{BridgeWatcher, WatchSignal};
 use serde::{Deserialize, Serialize};
@@ -81,6 +83,22 @@ pub enum UiCommand {
     TrashEntries {
         req_id: String,
         paths: Vec<String>,
+    },
+    CompareDirs {
+        req_id: String,
+        left_dir: String,
+        right_dir: String,
+    },
+    TransferEntries {
+        req_id: String,
+        sources: Vec<String>,
+        dest_dir: String,
+        mode: TransferMode,
+    },
+    SyncDiff {
+        req_id: String,
+        src_dir: String,
+        dest_dir: String,
     },
     CopyText {
         text: String,
@@ -664,6 +682,178 @@ impl AppController {
             text: format!("Moved {count} item(s) to Trash"),
         }));
         Ok(count)
+    }
+
+    pub fn compare_directories(
+        &self,
+        left_dir: &str,
+        right_dir: &str,
+    ) -> Result<DirCompareResult, String> {
+        let show_hidden = self
+            .state
+            .lock()
+            .map(|s| s.config.show_hidden_files)
+            .unwrap_or(false);
+        compare_dirs(Path::new(left_dir), Path::new(right_dir), show_hidden)
+    }
+
+    /// Determines whether `dest_dir` sits inside OneDrive / SharePoint CloudStorage or Outbound.
+    fn is_cloud_destination(dest_dir: &Path, config: &AppConfig, home: &Path) -> bool {
+        let cloud_root = home.join("Library").join("CloudStorage");
+        if is_subpath(dest_dir, &cloud_root) {
+            return true;
+        }
+        if !config.outbound_folder.trim().is_empty()
+            && is_subpath(dest_dir, Path::new(&config.outbound_folder))
+        {
+            return true;
+        }
+        false
+    }
+
+    pub fn transfer_pane_entries(
+        &self,
+        sources: &[String],
+        dest_dir: &str,
+        mode: TransferMode,
+    ) -> Result<PaneTransferResult, String> {
+        let src_paths: Vec<PathBuf> = sources.iter().map(PathBuf::from).collect();
+        let dest_path = Path::new(dest_dir);
+
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let is_cloud = Self::is_cloud_destination(dest_path, &guard.config, &guard.home);
+            let sanitize = is_cloud && guard.config.sanitize_sharepoint_names;
+            let policy = guard.config.conflict_policy;
+
+            let r = transfer_entries(&src_paths, dest_path, mode, policy, sanitize)?;
+
+            let verb = if mode == TransferMode::Move {
+                "Moved"
+            } else {
+                "Copied"
+            };
+            let dest_label = display_name(dest_dir);
+            let rec = TransferRecord {
+                id: make_transfer_id(),
+                direction: if is_cloud {
+                    TransferDirection::Outbound
+                } else {
+                    TransferDirection::Inbound
+                },
+                title: format!(
+                    "{verb} {} item{} → {dest_label}",
+                    r.transferred.len(),
+                    if r.transferred.len() == 1 { "" } else { "s" }
+                ),
+                files: r.transferred.clone(),
+                dest_dir: dest_dir.to_string(),
+                target_name: dest_label,
+                sha256_summary: if mode == TransferMode::Move {
+                    "Verified move".to_string()
+                } else if sanitize {
+                    "SharePoint-safe copy".to_string()
+                } else {
+                    "Direct copy".to_string()
+                },
+                status: if is_cloud {
+                    TransferStatus::Staged
+                } else {
+                    TransferStatus::Routed
+                },
+                created_at_ms: now_ms(),
+                deployed_at_ms: None,
+                receipt_host: None,
+                receipt_note: None,
+                error: None,
+                auto_triggered: false,
+            };
+            guard.history.push(rec);
+            let _ = guard.history_store.save(&guard.history);
+            r
+        };
+
+        let verb = if mode == TransferMode::Move {
+            "Moved"
+        } else {
+            "Copied"
+        };
+        let san = if res.sanitized_count > 0 {
+            format!(" · sanitized {} name(s)", res.sanitized_count)
+        } else {
+            String::new()
+        };
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!(
+                "{verb} {} item(s) → {}{san}",
+                res.transferred.len(),
+                display_name(dest_dir)
+            ),
+        }));
+        Ok(res)
+    }
+
+    pub fn sync_pane_diff(&self, src_dir: &str, dest_dir: &str) -> Result<DiffSyncResult, String> {
+        let dest_path = Path::new(dest_dir);
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let is_cloud = Self::is_cloud_destination(dest_path, &guard.config, &guard.home);
+            let sanitize = is_cloud && guard.config.sanitize_sharepoint_names;
+            let show_hidden = guard.config.show_hidden_files;
+
+            let r = sync_diff_direction(Path::new(src_dir), dest_path, show_hidden, sanitize)?;
+            if !r.copied.is_empty() {
+                let dest_label = display_name(dest_dir);
+                let rec = TransferRecord {
+                    id: make_transfer_id(),
+                    direction: if is_cloud {
+                        TransferDirection::Outbound
+                    } else {
+                        TransferDirection::Inbound
+                    },
+                    title: format!(
+                        "Diff-Sync {} item{} → {dest_label}",
+                        r.copied.len(),
+                        if r.copied.len() == 1 { "" } else { "s" }
+                    ),
+                    files: r.copied.clone(),
+                    dest_dir: dest_dir.to_string(),
+                    target_name: dest_label,
+                    sha256_summary: format!("{} skipped (identical)", r.skipped),
+                    status: if is_cloud {
+                        TransferStatus::Staged
+                    } else {
+                        TransferStatus::Routed
+                    },
+                    created_at_ms: now_ms(),
+                    deployed_at_ms: None,
+                    receipt_host: None,
+                    receipt_note: None,
+                    error: None,
+                    auto_triggered: false,
+                };
+                guard.history.push(rec);
+                let _ = guard.history_store.save(&guard.history);
+            }
+            r
+        };
+
+        let text = if res.copied.is_empty() {
+            format!("Already in sync ({} item(s) identical)", res.skipped)
+        } else {
+            format!(
+                "Synced {} new/newer item(s) → {} ({} unchanged)",
+                res.copied.len(),
+                display_name(dest_dir),
+                res.skipped
+            )
+        };
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text,
+        }));
+        Ok(res)
     }
 
     pub fn toggle_pin(&self, path: &str) {

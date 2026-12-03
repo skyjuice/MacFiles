@@ -437,3 +437,54 @@ pub struct FilePreview {
     pub text: String,
     pub line_count: usize,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffState {
+    OnlyLeft,
+    OnlyRight,
+    Newer,
+    Older,
+    DifferentSize,
+    Same,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DirCompareResult {
+    pub left_dir: String,
+    pub right_dir: String,
+    /// Map of entry name (lowercase-normalized key matched against exact name) -> diff status in left pane.
+    pub left_status: HashMap<String, DiffState>,
+    /// Map of entry name -> diff status in right pane.
+    pub right_status: HashMap<String, DiffState>,
+    pub only_left_count: usize,
+    pub only_right_count: usize,
+    pub newer_left_count: usize,
+    pub newer_right_count: usize,
+    pub different_size_count: usize,
+    pub same_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransferMode {
+    Copy,
+    Move,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaneTransferResult {
+    pub transferred: Vec<String>,
+    pub dest_dir: String,
+    pub mode: TransferMode,
+    pub sanitized_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffSyncResult {
+    pub copied: Vec<String>,
+    pub skipped: usize,
+    pub dest_dir: String,
+    pub sanitized_count: usize,
+}
+

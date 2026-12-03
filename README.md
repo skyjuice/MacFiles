@@ -33,6 +33,10 @@ Windows PC / Server Export      ───►   <SharePoint Inbound> / ~/Download
 
 ## Key Features & Fixes Over Kotak
 
+- **Advanced Dual-Pane Liquid Glass Commander (FileZilla+, Native macOS)**:
+  - Side-by-side **Left Pane (Local Mac)** and **Right Pane (SharePoint / OneDrive Bridge)** with **multi-tabs per pane**, **drag-and-drop** (including direct drops onto subfolders), and instant `Dual / Single` layout toggle (`⌘\`).
+  - **Center Transfer Spine**: One-click `Copy →` (`F5`), `Move →` (`F6`), `Pull ←`, `Swap Panes` (`⌘U`), **Directory Compare & Diff** (`⌘D` with `NEW` / `NEWER` / `OLDER` / `DIFF` pills & 2s OneDrive timestamp tolerance), **Smart Sync Newer →**, and **Verified SharePoint Stage** (`⌘⇧S`).
+  - **Collapsible FileZilla-Style Bottom Dock (`⌘J`)**: Tabbed **Transfer Queue & Ledger**, **Inbound Inbox**, **Auto-Sync & Rules**, and **Quick Inspector + SHA-256**.
 - **Zero-Agent Windows → Server Handoff**: Define **Server Target Profiles** (`OpenSSH SCP`, `Windows Robocopy`, `PowerShell Copy-Item`, or `Verified Manual Copy`). Whenever MacFiles stages files into SharePoint/OneDrive, it automatically writes:
   - `SHA256SUMS.txt` & `MACFILES_MANIFEST.json`
   - `deploy_to_server.ps1` + double-click `RUN_DEPLOY.bat` (verifies every file's SHA-256 hash on Windows before pushing to the server, then writes `DEPLOY_RECEIPT.json` back into SharePoint!)

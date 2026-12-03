@@ -9,14 +9,14 @@ use macfiles::bridge::{
     PS1_FILENAME, RECEIPT_FILENAME, SHA256_FILENAME,
 };
 use macfiles::fs_service::{
-    compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file, rename_entry,
-    unique_path,
+    compare_dirs, compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file,
+    rename_entry, sync_diff_direction, transfer_entries, unique_path,
 };
 use macfiles::macos::launcher::{build_terminal_script, escape_applescript, shell_command_for};
 use macfiles::model::{
-    AppConfig, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DeployReceipt, MacFilesManifest,
-    OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp, TransferMethod,
-    TransferStatus,
+    AppConfig, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DeployReceipt, DiffState,
+    MacFilesManifest, OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp,
+    TransferMethod, TransferMode, TransferStatus,
 };
 use macfiles::paths::{
     detect_onedrive_in_cloud_storage, glob_match_any, is_subpath, normalize_input_path,
@@ -453,3 +453,70 @@ fn applescript_and_windows_ps1_escaping_are_safe() {
     assert!(ps1.contains("Team''s Server"));
     assert!(ps1.contains("Copy-Item"));
 }
+
+#[test]
+fn dual_pane_compare_transfer_and_smart_diff_sync() {
+    let tmp = TempDir::new().unwrap();
+    let left = tmp.path().join("local_mac");
+    let right = tmp.path().join("sharepoint_bridge");
+    fs::create_dir_all(&left).unwrap();
+    fs::create_dir_all(&right).unwrap();
+
+    // Identical file in both
+    fs::write(left.join("same.csv"), "a,b\n1,2\n").unwrap();
+    fs::write(right.join("same.csv"), "a,b\n1,2\n").unwrap();
+
+    // Only on left (with SharePoint-unsafe name to test sanitization)
+    fs::write(left.join("only_left:2026.csv"), "new_data\n").unwrap();
+
+    // Different size in both
+    fs::write(left.join("changed.csv"), "longer_updated_content_v2\n").unwrap();
+    fs::write(right.join("changed.csv"), "v1\n").unwrap();
+
+    // Only on right
+    fs::write(right.join("only_right.csv"), "remote_only\n").unwrap();
+
+    let cmp = compare_dirs(&left, &right, false).unwrap();
+    assert_eq!(cmp.only_left_count, 1);
+    assert_eq!(cmp.only_right_count, 1);
+    assert_eq!(cmp.different_size_count, 1);
+    assert_eq!(cmp.same_count, 1);
+    assert_eq!(cmp.left_status.get("same.csv"), Some(&DiffState::Same));
+    assert_eq!(
+        cmp.left_status.get("only_left:2026.csv"),
+        Some(&DiffState::OnlyLeft)
+    );
+    assert_eq!(
+        cmp.left_status.get("changed.csv"),
+        Some(&DiffState::DifferentSize)
+    );
+    assert_eq!(
+        cmp.right_status.get("only_right.csv"),
+        Some(&DiffState::OnlyRight)
+    );
+
+    // Smart Diff-Sync Left -> Right with SharePoint sanitization enabled
+    let synced = sync_diff_direction(&left, &right, false, true).unwrap();
+    assert_eq!(synced.copied.len(), 2);
+    assert_eq!(synced.sanitized_count, 1);
+    assert_eq!(synced.skipped, 1);
+    assert!(right.join("only_left_2026.csv").exists());
+    assert_eq!(
+        fs::read_to_string(right.join("changed.csv")).unwrap(),
+        "longer_updated_content_v2\n"
+    );
+
+    // Direct pane transfer (Move) Right -> Left
+    let moved = transfer_entries(
+        &[right.join("only_right.csv")],
+        &left,
+        TransferMode::Move,
+        ConflictPolicy::Rename,
+        false,
+    )
+    .unwrap();
+    assert_eq!(moved.transferred.len(), 1);
+    assert!(left.join("only_right.csv").exists());
+    assert!(!right.join("only_right.csv").exists());
+}
+

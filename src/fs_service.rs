@@ -2,10 +2,14 @@
 //! cross-volume & CloudStorage-safe moves/copies with SHA-256 verification, ZIP bundling,
 //! safe Trash removal, and quick file preview.
 
-use crate::model::{ConflictPolicy, FileEntry, FilePreview};
+use crate::model::{
+    ConflictPolicy, DiffState, DiffSyncResult, DirCompareResult, FileEntry, FilePreview,
+    PaneTransferResult, TransferMode,
+};
 use crate::paths::{sanitize_sharepoint_name, validate_sharepoint_name};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -516,3 +520,190 @@ pub fn preview_file(path: &Path, max_bytes: usize) -> Result<FilePreview, String
         line_count,
     })
 }
+
+/// Compare two directories (FileZilla-style Directory Comparison, enhanced with 2-second
+/// OneDrive/FAT clock-skew tolerance so cloud-synced timestamps never trigger false diffs).
+pub fn compare_dirs(
+    left_dir: &Path,
+    right_dir: &Path,
+    show_hidden: bool,
+) -> Result<DirCompareResult, String> {
+    let left_entries = list_dir(left_dir, show_hidden)?;
+    let right_entries = list_dir(right_dir, show_hidden)?;
+
+    let mut left_map: HashMap<String, &FileEntry> = HashMap::new();
+    for e in &left_entries {
+        left_map.insert(e.name.to_lowercase(), e);
+    }
+    let mut right_map: HashMap<String, &FileEntry> = HashMap::new();
+    for e in &right_entries {
+        right_map.insert(e.name.to_lowercase(), e);
+    }
+
+    let mut left_status = HashMap::new();
+    let mut right_status = HashMap::new();
+    let mut only_left_count = 0usize;
+    let mut only_right_count = 0usize;
+    let mut newer_left_count = 0usize;
+    let mut newer_right_count = 0usize;
+    let mut different_size_count = 0usize;
+    let mut same_count = 0usize;
+
+    // 2-second tolerance accounts for OneDrive/SharePoint/NTFS mtime rounding.
+    const MTIME_TOLERANCE_MS: u64 = 2000;
+
+    for le in &left_entries {
+        let key = le.name.to_lowercase();
+        match right_map.get(&key) {
+            None => {
+                left_status.insert(le.name.clone(), DiffState::OnlyLeft);
+                only_left_count += 1;
+            }
+            Some(re) => {
+                if le.is_dir && re.is_dir {
+                    left_status.insert(le.name.clone(), DiffState::Same);
+                    right_status.insert(re.name.clone(), DiffState::Same);
+                    same_count += 1;
+                } else if le.is_dir != re.is_dir {
+                    left_status.insert(le.name.clone(), DiffState::DifferentSize);
+                    right_status.insert(re.name.clone(), DiffState::DifferentSize);
+                    different_size_count += 1;
+                } else if le.mtime_ms > re.mtime_ms.saturating_add(MTIME_TOLERANCE_MS) {
+                    left_status.insert(le.name.clone(), DiffState::Newer);
+                    right_status.insert(re.name.clone(), DiffState::Older);
+                    newer_left_count += 1;
+                } else if re.mtime_ms > le.mtime_ms.saturating_add(MTIME_TOLERANCE_MS) {
+                    left_status.insert(le.name.clone(), DiffState::Older);
+                    right_status.insert(re.name.clone(), DiffState::Newer);
+                    newer_right_count += 1;
+                } else if le.size != re.size {
+                    left_status.insert(le.name.clone(), DiffState::DifferentSize);
+                    right_status.insert(re.name.clone(), DiffState::DifferentSize);
+                    different_size_count += 1;
+                } else {
+                    left_status.insert(le.name.clone(), DiffState::Same);
+                    right_status.insert(re.name.clone(), DiffState::Same);
+                    same_count += 1;
+                }
+            }
+        }
+    }
+
+    for re in &right_entries {
+        let key = re.name.to_lowercase();
+        if !left_map.contains_key(&key) {
+            right_status.insert(re.name.clone(), DiffState::OnlyRight);
+            only_right_count += 1;
+        }
+    }
+
+    Ok(DirCompareResult {
+        left_dir: left_dir.to_string_lossy().to_string(),
+        right_dir: right_dir.to_string_lossy().to_string(),
+        left_status,
+        right_status,
+        only_left_count,
+        only_right_count,
+        newer_left_count,
+        newer_right_count,
+        different_size_count,
+        same_count,
+    })
+}
+
+/// Direct dual-pane Copy or Move of selected files/folders with optional SharePoint sanitization.
+pub fn transfer_entries(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    mode: TransferMode,
+    policy: ConflictPolicy,
+    sanitize: bool,
+) -> Result<PaneTransferResult, String> {
+    if sources.is_empty() {
+        return Err("No items selected to transfer.".to_string());
+    }
+    fs::create_dir_all(dest_dir)
+        .map_err(|e| format!("create destination {}: {e}", dest_dir.display()))?;
+
+    let mut transferred = Vec::new();
+    let mut sanitized_count = 0usize;
+
+    for src in sources {
+        let (dst, renamed) = match mode {
+            TransferMode::Copy => copy_with_policy(src, dest_dir, policy, sanitize)?,
+            TransferMode::Move => move_with_policy(src, dest_dir, policy, sanitize)?,
+        };
+        if renamed.is_some() {
+            sanitized_count += 1;
+        }
+        transferred.push(dst.to_string_lossy().to_string());
+    }
+
+    Ok(PaneTransferResult {
+        transferred,
+        dest_dir: dest_dir.to_string_lossy().to_string(),
+        mode,
+        sanitized_count,
+    })
+}
+
+/// Smart one-click directional sync between two panes: copies ONLY files that are missing
+/// in `dest_dir`, newer in `src_dir`, or differ in size.
+pub fn sync_diff_direction(
+    src_dir: &Path,
+    dest_dir: &Path,
+    show_hidden: bool,
+    sanitize: bool,
+) -> Result<DiffSyncResult, String> {
+    let cmp = compare_dirs(src_dir, dest_dir, show_hidden)?;
+    let src_entries = list_dir(src_dir, show_hidden)?;
+
+    let mut copied = Vec::new();
+    let mut skipped = 0usize;
+    let mut sanitized_count = 0usize;
+
+    for entry in src_entries {
+        if entry.is_dir {
+            // Only copy directories that do not exist yet in destination
+            if cmp.left_status.get(&entry.name) == Some(&DiffState::OnlyLeft) {
+                let (dst, renamed) = copy_with_policy(
+                    Path::new(&entry.path),
+                    dest_dir,
+                    ConflictPolicy::Overwrite,
+                    sanitize,
+                )?;
+                if renamed.is_some() {
+                    sanitized_count += 1;
+                }
+                copied.push(dst.to_string_lossy().to_string());
+            } else {
+                skipped += 1;
+            }
+            continue;
+        }
+
+        match cmp.left_status.get(&entry.name) {
+            Some(DiffState::OnlyLeft | DiffState::Newer | DiffState::DifferentSize) => {
+                let (dst, renamed) = copy_with_policy(
+                    Path::new(&entry.path),
+                    dest_dir,
+                    ConflictPolicy::Overwrite,
+                    sanitize,
+                )?;
+                if renamed.is_some() {
+                    sanitized_count += 1;
+                }
+                copied.push(dst.to_string_lossy().to_string());
+            }
+            _ => skipped += 1,
+        }
+    }
+
+    Ok(DiffSyncResult {
+        copied,
+        skipped,
+        dest_dir: dest_dir.to_string_lossy().to_string(),
+        sanitized_count,
+    })
+}
+

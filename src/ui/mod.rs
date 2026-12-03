@@ -52,8 +52,8 @@ pub fn run(start_hidden: bool, socket_path: PathBuf) -> Result<(), String> {
 
     let window = WindowBuilder::new()
         .with_title("MacFiles")
-        .with_inner_size(LogicalSize::new(1240.0, 780.0))
-        .with_min_inner_size(LogicalSize::new(920.0, 600.0))
+        .with_inner_size(LogicalSize::new(1360.0, 840.0))
+        .with_min_inner_size(LogicalSize::new(980.0, 620.0))
         .with_visible(!start_hidden)
         .with_transparent(true)
         .with_titlebar_transparent(true)
@@ -308,6 +308,52 @@ fn handle_command(
                 Err(e) => json!({ "ok": false, "error": e }),
             };
             send_reply(proxy, req_id, payload);
+        }
+        UiCommand::CompareDirs {
+            req_id,
+            left_dir,
+            right_dir,
+        } => {
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = match c.compare_directories(&left_dir, &right_dir) {
+                    Ok(res) => json!({ "ok": true, "data": res }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                };
+                send_reply(&p, req_id, payload);
+            });
+        }
+        UiCommand::TransferEntries {
+            req_id,
+            sources,
+            dest_dir,
+            mode,
+        } => {
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = match c.transfer_pane_entries(&sources, &dest_dir, mode) {
+                    Ok(res) => json!({ "ok": true, "data": res }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                };
+                send_reply(&p, req_id, payload);
+            });
+        }
+        UiCommand::SyncDiff {
+            req_id,
+            src_dir,
+            dest_dir,
+        } => {
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = match c.sync_pane_diff(&src_dir, &dest_dir) {
+                    Ok(res) => json!({ "ok": true, "data": res }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                };
+                send_reply(&p, req_id, payload);
+            });
         }
         UiCommand::CopyText { text } => {
             if let Err(e) = launcher::copy_to_clipboard(&text) {
