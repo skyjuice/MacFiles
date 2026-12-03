@@ -3,9 +3,9 @@
 //! Windows Deploy Receipts, and File Explorer actions.
 
 use crate::bridge::{
-    apply_cloud_sync_summary, find_matching_rule, make_inbound_record, make_outbound_record,
-    make_transfer_id, now_ms, route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts,
-    scan_inbound_folders, stage_to_sharepoint, InboxLedger, TransferHistory,
+    apply_cloud_sync_summary, find_matching_rule, make_inbound_batch_record, make_inbound_record,
+    make_outbound_record, make_transfer_id, now_ms, route_inbox_file, run_auto_sync_pipeline,
+    scan_deploy_receipts, scan_inbound_folders, stage_to_sharepoint, InboxLedger, TransferHistory,
 };
 use crate::fs_service::{
     compare_dirs, compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file,
@@ -13,16 +13,17 @@ use crate::fs_service::{
 };
 use crate::macos::{autostart, cloud_sync, launcher};
 use crate::model::{
-    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy,
-    DiffSyncResult, DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary,
-    PackageMode, PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget,
-    StageResult, SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord,
-    TransferStatus,
+    AiTool, AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, BatchRouteResult,
+    CloudSyncState, ConflictPolicy, DiffSyncResult, DirCompareResult, FileEntry, FilePreview,
+    InboxItem, OneDriveLibrary, PackageMode, PaneTransferResult, QuickPlace, RouteAction,
+    RouteResult, ServerTarget, StageResult, SurfaceStyle, TerminalApp, TransferDirection,
+    TransferMode, TransferRecord, TransferStatus,
 };
 use crate::paths::{detect_onedrive_libraries, display_name, is_subpath, normalize_input_path};
 use crate::storage::JsonStore;
 use crate::watcher::{BridgeWatcher, WatchSignal};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -36,6 +37,7 @@ pub struct UiSnapshot {
     pub projects: Vec<String>,
     pub inbox: Vec<InboxItem>,
     pub history: Vec<TransferRecord>,
+    pub ai_tools_installed: HashMap<String, bool>,
     pub pending_count: usize,
     pub deployed_count: usize,
     pub syncing_count: usize,
@@ -111,6 +113,16 @@ pub enum UiCommand {
     OpenClaude {
         dir: String,
     },
+    LaunchAiTool {
+        dir: String,
+        tool_id: Option<String>,
+    },
+    SetDefaultAiTool {
+        tool_id: String,
+    },
+    DetectAiTools {
+        req_id: String,
+    },
     RevealInFinder {
         path: String,
     },
@@ -133,8 +145,27 @@ pub enum UiCommand {
         subfolder: Option<String>,
         open_claude: bool,
     },
+    RouteInboxBatch {
+        req_id: String,
+        paths: Vec<String>,
+        project: String,
+        subfolder: Option<String>,
+        action: Option<RouteAction>,
+        launch_ai_tool_id: Option<String>,
+    },
     DismissInbox {
         path: String,
+    },
+    DismissInboxBatch {
+        paths: Vec<String>,
+    },
+    CreateRuleFromInbox {
+        name: String,
+        pattern: String,
+        target_project: String,
+        target_subfolder: String,
+        action: RouteAction,
+        launch_ai_tool: String,
     },
     StageToSharepoint {
         req_id: String,
@@ -189,6 +220,8 @@ pub struct SettingsPatch {
     pub outbound_folder: Option<String>,
     pub terminal: Option<TerminalApp>,
     pub claude_command: Option<String>,
+    pub ai_tools: Option<Vec<AiTool>>,
+    pub default_ai_tool_id: Option<String>,
     pub watch_extensions: Option<Vec<String>>,
     pub watch_recursive: Option<bool>,
     pub stability_ms: Option<u64>,
@@ -237,6 +270,24 @@ impl AppController {
         config.launch_at_login = autostart::is_enabled();
         if config.server_targets.is_empty() {
             config.server_targets.push(ServerTarget::default());
+        }
+        if config.ai_tools.is_empty() {
+            config.ai_tools = launcher::default_ai_tools(&config.claude_command);
+        }
+        if config.default_ai_tool_id.is_empty()
+            || !config
+                .ai_tools
+                .iter()
+                .any(|t| t.id == config.default_ai_tool_id)
+        {
+            if let Some(first) = config
+                .ai_tools
+                .iter()
+                .find(|t| t.enabled)
+                .or_else(|| config.ai_tools.first())
+            {
+                config.default_ai_tool_id = first.id.clone();
+            }
         }
 
         let mut ledger = ledger_store.load();
@@ -342,6 +393,8 @@ impl AppController {
             .filter(|p| p.enabled)
             .count();
 
+        let ai_tools_installed = launcher::ai_tools_install_map(&guard.config.ai_tools);
+
         UiSnapshot {
             home: guard.home.to_string_lossy().to_string(),
             config: guard.config.clone(),
@@ -350,6 +403,7 @@ impl AppController {
             projects,
             inbox,
             history: guard.history.records.clone(),
+            ai_tools_installed,
             pending_count,
             deployed_count,
             syncing_count,
@@ -438,6 +492,7 @@ impl AppController {
         };
 
         let mut routed = 0usize;
+        let mut launched_ai_dirs = std::collections::HashSet::<String>::new();
         for (path, name, rule) in matches {
             let res = {
                 let mut guard = self.state.lock().expect("controller lock");
@@ -462,20 +517,34 @@ impl AppController {
                     let _ = ledger_store.save(ledger);
                     let _ = history_store.save(history);
                 }
-                (r, config.terminal, config.claude_command.clone(), config.notifications_enabled)
+                let ai_tool = rule
+                    .effective_ai_tool()
+                    .and_then(|sel| config.find_ai_tool(sel).cloned());
+                let proj_dir = PathBuf::from(&config.projects_root)
+                    .join(&rule.target_project)
+                    .to_string_lossy()
+                    .to_string();
+                (r, config.terminal, ai_tool, proj_dir, config.notifications_enabled)
             };
 
-            if let (Ok(ok), terminal, claude_cmd, notif_on) = res {
+            if let (Ok(ok), terminal, ai_tool, proj_dir, notif_on) = res {
                 routed += 1;
                 if rule.notify && notif_on {
+                    let sub_lbl = if rule.target_subfolder.trim().is_empty() {
+                        ok.project.clone()
+                    } else {
+                        format!("{}/{}", ok.project, rule.target_subfolder)
+                    };
                     launcher::send_notification(
                         "MacFiles Auto-Routed",
-                        &format!("{name} → {}/{}", ok.project, rule.target_subfolder),
+                        &format!("{name} → {sub_lbl}"),
                     );
                 }
-                if rule.open_claude {
-                    let proj_dir = crate::paths::parent_dir(&crate::paths::parent_dir(&ok.to));
-                    let _ = launcher::open_claude(&proj_dir, terminal, &claude_cmd);
+                if let Some(tool) = ai_tool {
+                    let dedup_key = format!("{}::{}", tool.id, proj_dir);
+                    if launched_ai_dirs.insert(dedup_key) {
+                        let _ = launcher::launch_ai_tool(&proj_dir, &tool, terminal);
+                    }
                 }
             }
         }
@@ -1092,60 +1161,182 @@ impl AppController {
         subfolder: Option<&str>,
         open_claude: bool,
     ) -> Result<RouteResult, String> {
-        let name = crate::paths::display_name(path);
-        let sub = subfolder.unwrap_or("data");
-        let (res, terminal, claude_cmd) = {
+        let launch_id = if open_claude { Some("default") } else { None };
+        let batch = self.route_inbox_batch(
+            &[path.to_string()],
+            project,
+            subfolder,
+            RouteAction::Move,
+            launch_id,
+        )?;
+        batch
+            .routed
+            .into_iter()
+            .next()
+            .ok_or_else(|| "Unable to route file".to_string())
+    }
+
+    pub fn route_inbox_batch(
+        &self,
+        paths: &[String],
+        project: &str,
+        subfolder: Option<&str>,
+        action: RouteAction,
+        launch_ai_tool_id: Option<&str>,
+    ) -> Result<BatchRouteResult, String> {
+        if paths.is_empty() {
+            return Err("No inbox files selected".to_string());
+        }
+        let clean_project = project.trim().replace(['/', '\\'], "-");
+        if clean_project.is_empty() {
+            return Err("Project name cannot be empty".to_string());
+        }
+        let sub = subfolder.unwrap_or("data").trim().trim_matches('/');
+
+        let (routed, failed, dest_dir, proj_dir, terminal, ai_tool) = {
             let mut guard = self.state.lock().expect("controller lock");
-            let source = guard
-                .ledger
-                .pending
-                .get(path)
-                .map(|e| e.source.clone())
-                .unwrap_or_default();
-            let InnerState {
-                ref mut config,
-                ref mut ledger,
-                ref mut history,
-                ref config_store,
-                ref ledger_store,
-                ref history_store,
-                ..
-            } = *guard;
+            let base_project = PathBuf::from(&guard.config.projects_root).join(&clean_project);
+            let dest_path = if sub.is_empty() || sub == "." {
+                base_project.clone()
+            } else {
+                base_project.join(sub)
+            };
+            let dest_dir_str = dest_path.to_string_lossy().to_string();
+            let proj_dir_str = base_project.to_string_lossy().to_string();
 
-            let r = route_inbox_file(
-                Path::new(path),
-                project,
-                sub,
-                RouteAction::Move,
-                config,
-                ledger,
-            )?;
+            let mut routed = Vec::new();
+            let mut failed = Vec::new();
+            let mut touched_sources = Vec::new();
 
-            if !source.is_empty() {
-                config
-                    .last_project_by_source
-                    .insert(source, r.project.clone());
-                let _ = config_store.save(config);
+            for path in paths {
+                if let Some(entry) = guard.ledger.pending.get(path) {
+                    if !entry.source.is_empty() && !touched_sources.contains(&entry.source) {
+                        touched_sources.push(entry.source.clone());
+                    }
+                }
+                let InnerState {
+                    ref config,
+                    ref mut ledger,
+                    ..
+                } = *guard;
+                match route_inbox_file(Path::new(path), &clean_project, sub, action, config, ledger)
+                {
+                    Ok(r) => routed.push(r),
+                    Err(e) => failed.push((path.clone(), e)),
+                }
             }
-            history.push(make_inbound_record(&name, &r, false));
-            let _ = ledger_store.save(ledger);
-            let _ = history_store.save(history);
-            (r, config.terminal, config.claude_command.clone())
+
+            if !routed.is_empty() {
+                for src in touched_sources {
+                    guard
+                        .config
+                        .last_project_by_source
+                        .insert(src, clean_project.clone());
+                }
+                guard.config.record_recent_project(&clean_project);
+                let rec = make_inbound_batch_record(
+                    &routed,
+                    &clean_project,
+                    sub,
+                    &dest_dir_str,
+                    action,
+                    false,
+                );
+                guard.history.push(rec);
+                let _ = guard.config_store.save(&guard.config);
+                let _ = guard.ledger_store.save(&guard.ledger);
+                let _ = guard.history_store.save(&guard.history);
+            }
+
+            let ai_tool = launch_ai_tool_id.and_then(|id| {
+                let trimmed = id.trim();
+                if trimmed.is_empty() {
+                    None
+                } else {
+                    guard.config.find_ai_tool(trimmed).cloned()
+                }
+            });
+
+            (
+                routed,
+                failed,
+                dest_dir_str,
+                proj_dir_str,
+                guard.config.terminal,
+                ai_tool,
+            )
         };
 
-        if open_claude {
-            let proj_dir = crate::paths::parent_dir(&crate::paths::parent_dir(&res.to));
-            let _ = launcher::open_claude(&proj_dir, terminal, &claude_cmd);
+        if routed.is_empty() {
+            let reason = failed
+                .first()
+                .map(|(_, e)| e.clone())
+                .unwrap_or_else(|| "Unable to route selected files".to_string());
+            return Err(reason);
         }
 
+        let mut ai_note = String::new();
+        if let Some(tool) = ai_tool {
+            match launcher::launch_ai_tool(&proj_dir, &tool, terminal) {
+                Ok(()) => ai_note = format!(" · opened {}", tool.name),
+                Err(e) => ai_note = format!(" · {} launch failed: {e}", tool.name),
+            }
+        }
+
+        let verb = if action == RouteAction::Copy {
+            "Copied"
+        } else {
+            "Routed"
+        };
+        let target_lbl = if sub.is_empty() || sub == "." {
+            clean_project.clone()
+        } else {
+            format!("{clean_project}/{sub}")
+        };
+        let fail_note = if failed.is_empty() {
+            String::new()
+        } else {
+            format!(" ({} failed)", failed.len())
+        };
+        let msg = if routed.len() == 1 {
+            format!(
+                "{verb} {} → {target_lbl}{ai_note}{fail_note}",
+                display_name(&routed[0].to)
+            )
+        } else {
+            format!(
+                "{verb} {} files → {target_lbl}{ai_note}{fail_note}",
+                routed.len()
+            )
+        };
+
         self.emit(Some(ToastNotice {
-            kind: "ok".to_string(),
-            text: format!("Routed {name} → {}/{sub}", res.project),
+            kind: if failed.is_empty() {
+                "ok".to_string()
+            } else {
+                "error".to_string()
+            },
+            text: msg,
         }));
-        Ok(res)
+
+        Ok(BatchRouteResult {
+            routed,
+            failed,
+            project: clean_project,
+            subfolder: sub.to_string(),
+            dest_dir,
+        })
     }
 
     pub fn dismiss_inbox(&self, path: &str) {
+        self.dismiss_inbox_batch(&[path.to_string()]);
+    }
+
+    pub fn dismiss_inbox_batch(&self, paths: &[String]) {
+        if paths.is_empty() {
+            return;
+        }
+        let mut count = 0usize;
         {
             let mut guard = self.state.lock().expect("controller lock");
             let InnerState {
@@ -1153,14 +1344,133 @@ impl AppController {
                 ref ledger_store,
                 ..
             } = *guard;
-            if ledger.dismiss(path) {
+            for path in paths {
+                if ledger.dismiss(path) {
+                    count += 1;
+                }
+            }
+            if count > 0 {
                 let _ = ledger_store.save(ledger);
             }
         }
+        if count > 0 {
+            let text = if count == 1 {
+                format!("Dismissed {}", display_name(&paths[0]))
+            } else {
+                format!("Dismissed {count} inbox files")
+            };
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text,
+            }));
+        }
+    }
+
+    pub fn create_rule_from_inbox(
+        &self,
+        name: String,
+        pattern: String,
+        target_project: String,
+        target_subfolder: String,
+        action: RouteAction,
+        launch_ai_tool: String,
+    ) {
+        let pat = pattern.trim().to_string();
+        let proj = target_project.trim().to_string();
+        if pat.is_empty() || proj.is_empty() {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: "Pattern and target project are required for an Auto-Route rule".to_string(),
+            }));
+            return;
+        }
+        let rule_name = if name.trim().is_empty() {
+            format!("{pat} → {proj}")
+        } else {
+            name.trim().to_string()
+        };
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.auto_route_rules.push(AutoRouteRule {
+                id: format!("rule-{}", now_ms()),
+                name: rule_name.clone(),
+                enabled: true,
+                pattern: pat,
+                source_filter: String::new(),
+                target_project: proj,
+                target_subfolder: target_subfolder.trim().to_string(),
+                action,
+                open_claude: false,
+                launch_ai_tool,
+                notify: true,
+            });
+            let _ = guard.config_store.save(&guard.config);
+        }
+        let auto_routed = self.apply_auto_route_rules();
+        let extra = if auto_routed > 0 {
+            format!(" · auto-routed {auto_routed} matching file(s)")
+        } else {
+            String::new()
+        };
         self.emit(Some(ToastNotice {
-            kind: "info".to_string(),
-            text: format!("Dismissed {}", crate::paths::display_name(path)),
+            kind: "ok".to_string(),
+            text: format!("Saved Auto-Route rule '{rule_name}'{extra}"),
         }));
+    }
+
+    pub fn launch_ai_tool(&self, dir: &str, tool_id: Option<&str>) -> Result<String, String> {
+        let (tool, terminal) = {
+            let guard = self.state.lock().expect("controller lock");
+            let selected = match tool_id {
+                Some(id) => guard.config.find_ai_tool(id).cloned(),
+                None => guard.config.default_ai_tool().cloned(),
+            };
+            let tool = selected.ok_or_else(|| {
+                "No AI tool configured. Add one in Settings → AI Tools & Apps.".to_string()
+            })?;
+            (tool, guard.config.terminal)
+        };
+        launcher::launch_ai_tool(dir, &tool, terminal)?;
+        Ok(tool.name)
+    }
+
+    pub fn set_default_ai_tool(&self, tool_id: &str) {
+        let chosen_name = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let found = guard
+                .config
+                .ai_tools
+                .iter_mut()
+                .find(|t| t.id == tool_id)
+                .map(|t| {
+                    t.enabled = true;
+                    t.name.clone()
+                });
+            if let Some(name) = found {
+                guard.config.default_ai_tool_id = tool_id.to_string();
+                let _ = guard.config_store.save(&guard.config);
+                Some(name)
+            } else {
+                None
+            }
+        };
+        if let Some(name) = chosen_name {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Default AI set to {name}"),
+            }));
+        }
+    }
+
+    pub fn detect_ai_tools(&self) -> (Vec<AiTool>, HashMap<String, bool>) {
+        let legacy = self
+            .state
+            .lock()
+            .map(|s| s.config.claude_command.clone())
+            .unwrap_or_else(|_| "claude".to_string());
+        let presets = launcher::default_ai_tools(&legacy);
+        let status = launcher::ai_tools_install_map(&presets);
+        (presets, status)
     }
 
     pub fn stage_files(
@@ -1238,6 +1548,32 @@ impl AppController {
                 } else {
                     v.trim().to_string()
                 };
+            }
+            if let Some(v) = patch.ai_tools {
+                guard.config.ai_tools = if v.is_empty() {
+                    launcher::default_ai_tools(&guard.config.claude_command)
+                } else {
+                    v
+                };
+            }
+            if let Some(v) = patch.default_ai_tool_id {
+                guard.config.default_ai_tool_id = v;
+            }
+            if !guard
+                .config
+                .ai_tools
+                .iter()
+                .any(|t| t.id == guard.config.default_ai_tool_id)
+            {
+                if let Some(first) = guard
+                    .config
+                    .ai_tools
+                    .iter()
+                    .find(|t| t.enabled)
+                    .or_else(|| guard.config.ai_tools.first())
+                {
+                    guard.config.default_ai_tool_id = first.id.clone();
+                }
             }
             if let Some(v) = patch.watch_extensions {
                 guard.config.watch_extensions = v;

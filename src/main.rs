@@ -124,6 +124,22 @@ fn run_probe() {
     println!("  Server targets:      {}", cfg.server_targets.len());
     println!("  Auto-route rules:    {}", cfg.auto_route_rules.len());
     println!("  Auto-sync pipelines: {}", cfg.auto_sync_pipelines.len());
+    let tools = if cfg.ai_tools.is_empty() {
+        macfiles::macos::launcher::default_ai_tools(&cfg.claude_command)
+    } else {
+        cfg.ai_tools.clone()
+    };
+    let installed_map = macfiles::macos::launcher::ai_tools_install_map(&tools);
+    println!("  AI tools configured: {}", tools.len());
+    for t in &tools {
+        let inst = if *installed_map.get(&t.id).unwrap_or(&false) {
+            "installed"
+        } else {
+            "not found"
+        };
+        let en = if t.enabled { "enabled" } else { "disabled" };
+        println!("    - {} ({:?}: {}) [{en}, {inst}]", t.name, t.kind, t.command);
+    }
 }
 
 fn run_cloud_status(target_path: &str) {

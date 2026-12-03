@@ -61,6 +61,42 @@ pub enum TerminalApp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AiToolKind {
+    /// Launches inside the configured macOS Terminal app (`cd '<dir>' && <command>`).
+    #[default]
+    TerminalCli,
+    /// Launches a native macOS GUI application (`open -a "<command>" "<dir>"`).
+    MacApp,
+}
+
+/// Configurable AI CLI or IDE launcher (Antigravity, Codex, OpenCode, Claude Code, Hermes, etc.).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiTool {
+    pub id: String,
+    pub name: String,
+    pub kind: AiToolKind,
+    /// For `TerminalCli`: shell command (e.g. `claude`, `codex`, `opencode`, `agy`).
+    /// Supports optional `{dir}` placeholder; otherwise runs `cd '<dir>' && <command>`.
+    /// For `MacApp`: macOS app name or `.app` path (e.g. `Antigravity IDE`, `Antigravity`, `Cursor`).
+    pub command: String,
+    pub enabled: bool,
+}
+
+impl Default for AiTool {
+    fn default() -> Self {
+        Self {
+            id: "claude".to_string(),
+            name: "Claude Code".to_string(),
+            kind: AiToolKind::TerminalCli,
+            command: "claude".to_string(),
+            enabled: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ConflictPolicy {
     #[default]
@@ -164,8 +200,25 @@ pub struct AutoRouteRule {
     /// Subfolder inside `<projects_root>/<target_project>/` (default: `data`).
     pub target_subfolder: String,
     pub action: RouteAction,
+    /// Legacy flag preserved for backward-compatible config loading.
     pub open_claude: bool,
+    /// Optional AI tool ID to launch after routing (`""` = none, `"default"` = default AI tool, or specific `AiTool::id`).
+    pub launch_ai_tool: String,
     pub notify: bool,
+}
+
+impl AutoRouteRule {
+    /// Returns the effective AI tool selector (`None`, `Some("default")`, or `Some(tool_id)`).
+    pub fn effective_ai_tool(&self) -> Option<&str> {
+        let trimmed = self.launch_ai_tool.trim();
+        if !trimmed.is_empty() {
+            Some(trimmed)
+        } else if self.open_claude {
+            Some("default")
+        } else {
+            None
+        }
+    }
 }
 
 impl Default for AutoRouteRule {
@@ -180,6 +233,7 @@ impl Default for AutoRouteRule {
             target_subfolder: "data".to_string(),
             action: RouteAction::Move,
             open_claude: false,
+            launch_ai_tool: String::new(),
             notify: true,
         }
     }
@@ -229,7 +283,11 @@ pub struct AppConfig {
     pub outbound_folder: String,
     pub pinned: Vec<String>,
     pub terminal: TerminalApp,
+    /// Legacy field kept for seamless migration into `ai_tools`.
     pub claude_command: String,
+    pub ai_tools: Vec<AiTool>,
+    pub default_ai_tool_id: String,
+    pub recent_projects: Vec<String>,
     pub watch_extensions: Vec<String>,
     pub watch_recursive: bool,
     pub stability_ms: u64,
@@ -263,6 +321,9 @@ impl AppConfig {
             pinned: Vec::new(),
             terminal: TerminalApp::Terminal,
             claude_command: "claude".to_string(),
+            ai_tools: Vec::new(),
+            default_ai_tool_id: String::new(),
+            recent_projects: Vec::new(),
             watch_extensions: DEFAULT_WATCH_EXTENSIONS
                 .iter()
                 .map(|s| (*s).to_string())
@@ -286,6 +347,44 @@ impl AppConfig {
 
     pub fn find_target(&self, target_id: &str) -> Option<&ServerTarget> {
         self.server_targets.iter().find(|t| t.id == target_id)
+    }
+
+    pub fn find_ai_tool(&self, tool_id: &str) -> Option<&AiTool> {
+        if tool_id == "default" || tool_id.is_empty() {
+            return self.default_ai_tool();
+        }
+        self.ai_tools
+            .iter()
+            .find(|t| t.id == tool_id)
+            .or_else(|| self.default_ai_tool())
+    }
+
+    pub fn default_ai_tool(&self) -> Option<&AiTool> {
+        if !self.default_ai_tool_id.is_empty() {
+            if let Some(t) = self
+                .ai_tools
+                .iter()
+                .find(|t| t.id == self.default_ai_tool_id && t.enabled)
+            {
+                return Some(t);
+            }
+        }
+        self.ai_tools
+            .iter()
+            .find(|t| t.enabled)
+            .or_else(|| self.ai_tools.first())
+    }
+
+    pub fn record_recent_project(&mut self, project: &str) {
+        let clean = project.trim();
+        if clean.is_empty() {
+            return;
+        }
+        self.recent_projects.retain(|p| p != clean);
+        self.recent_projects.insert(0, clean.to_string());
+        if self.recent_projects.len() > 6 {
+            self.recent_projects.truncate(6);
+        }
     }
 }
 
@@ -522,4 +621,14 @@ pub struct DiffSyncResult {
     pub dest_dir: String,
     pub sanitized_count: usize,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BatchRouteResult {
+    pub routed: Vec<RouteResult>,
+    pub failed: Vec<(String, String)>,
+    pub project: String,
+    pub subfolder: String,
+    pub dest_dir: String,
+}
+
 

@@ -404,8 +404,7 @@ fn handle_command(
             }
         }
         UiCommand::OpenClaude { dir } => {
-            let cfg = ctrl.config();
-            if let Err(e) = launcher::open_claude(&dir, cfg.terminal, &cfg.claude_command) {
+            if let Err(e) = ctrl.launch_ai_tool(&dir, None) {
                 push_toast(
                     webview,
                     &ToastNotice {
@@ -414,6 +413,37 @@ fn handle_command(
                     },
                 );
             }
+        }
+        UiCommand::LaunchAiTool { dir, tool_id } => {
+            match ctrl.launch_ai_tool(&dir, tool_id.as_deref()) {
+                Ok(name) => push_toast(
+                    webview,
+                    &ToastNotice {
+                        kind: "info".to_string(),
+                        text: format!("Opened in {name}"),
+                    },
+                ),
+                Err(e) => push_toast(
+                    webview,
+                    &ToastNotice {
+                        kind: "error".to_string(),
+                        text: e,
+                    },
+                ),
+            }
+        }
+        UiCommand::SetDefaultAiTool { tool_id } => ctrl.set_default_ai_tool(&tool_id),
+        UiCommand::DetectAiTools { req_id } => {
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let (tools, installed) = c.detect_ai_tools();
+                send_reply(
+                    &p,
+                    req_id,
+                    json!({ "ok": true, "data": { "tools": tools, "installed": installed } }),
+                );
+            });
         }
         UiCommand::RevealInFinder { path } => {
             if let Err(e) = launcher::reveal_in_finder(&path) {
@@ -471,7 +501,47 @@ fn handle_command(
                 send_reply(&p, req_id, payload);
             });
         }
+        UiCommand::RouteInboxBatch {
+            req_id,
+            paths,
+            project,
+            subfolder,
+            action,
+            launch_ai_tool_id,
+        } => {
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = match c.route_inbox_batch(
+                    &paths,
+                    &project,
+                    subfolder.as_deref(),
+                    action.unwrap_or(crate::model::RouteAction::Move),
+                    launch_ai_tool_id.as_deref(),
+                ) {
+                    Ok(res) => json!({ "ok": true, "data": res }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                };
+                send_reply(&p, req_id, payload);
+            });
+        }
         UiCommand::DismissInbox { path } => ctrl.dismiss_inbox(&path),
+        UiCommand::DismissInboxBatch { paths } => ctrl.dismiss_inbox_batch(&paths),
+        UiCommand::CreateRuleFromInbox {
+            name,
+            pattern,
+            target_project,
+            target_subfolder,
+            action,
+            launch_ai_tool,
+        } => ctrl.create_rule_from_inbox(
+            name,
+            pattern,
+            target_project,
+            target_subfolder,
+            action,
+            launch_ai_tool,
+        ),
         UiCommand::StageToSharepoint {
             req_id,
             paths,

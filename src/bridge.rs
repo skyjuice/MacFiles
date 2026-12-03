@@ -366,7 +366,8 @@ fn walk_inbound(
     }
 }
 
-/// Route a single inbox file into `<projects_root>/<project>/<subfolder>/`.
+/// Route a single inbox file into `<projects_root>/<project>/<subfolder>/`
+/// (or `<projects_root>/<project>/` when `subfolder` is empty or `.`).
 pub fn route_inbox_file(
     path: &Path,
     project: &str,
@@ -379,14 +380,13 @@ pub fn route_inbox_file(
     if clean_project.is_empty() {
         return Err("Project name cannot be empty".to_string());
     }
-    let sub = if subfolder.trim().is_empty() {
-        "data"
+    let sub = subfolder.trim().trim_matches('/');
+    let base_project = PathBuf::from(&config.projects_root).join(&clean_project);
+    let dest_dir = if sub.is_empty() || sub == "." {
+        base_project
     } else {
-        subfolder.trim()
+        base_project.join(sub)
     };
-    let dest_dir = PathBuf::from(&config.projects_root)
-        .join(&clean_project)
-        .join(sub);
 
     let (dest, _) = match action {
         RouteAction::Move => move_with_policy(path, &dest_dir, config.conflict_policy, false)?,
@@ -907,6 +907,62 @@ pub fn make_inbound_record(
             .as_deref()
             .map(|h| h[..12.min(h.len())].to_string())
             .unwrap_or_default(),
+        status: TransferStatus::Routed,
+        created_at_ms: now_ms(),
+        deployed_at_ms: None,
+        receipt_host: None,
+        receipt_note: None,
+        error: None,
+        auto_triggered,
+        cloud_sync: crate::model::CloudSyncState::None,
+        cloud_synced_count: 0,
+        cloud_total_count: 0,
+        cloud_synced_at_ms: None,
+        cloud_error: None,
+    }
+}
+
+pub fn make_inbound_batch_record(
+    routed: &[RouteResult],
+    project: &str,
+    subfolder: &str,
+    dest_dir: &str,
+    action: RouteAction,
+    auto_triggered: bool,
+) -> TransferRecord {
+    let verb = if action == RouteAction::Copy {
+        "Copied"
+    } else {
+        "Routed"
+    };
+    let target_label = if subfolder.trim().is_empty() || subfolder.trim() == "." {
+        project.to_string()
+    } else {
+        format!("{project}/{}", subfolder.trim().trim_matches('/'))
+    };
+    let title = if routed.len() == 1 {
+        let name = crate::paths::display_name(&routed[0].to);
+        format!("{name} → {target_label}")
+    } else {
+        format!("{verb} {} files → {target_label}", routed.len())
+    };
+    let sha_summary = if routed.len() == 1 {
+        routed[0]
+            .sha256
+            .as_deref()
+            .map(|h| h[..12.min(h.len())].to_string())
+            .unwrap_or_default()
+    } else {
+        format!("{} SHA-256 verified", routed.len())
+    };
+    TransferRecord {
+        id: make_transfer_id(),
+        direction: TransferDirection::Inbound,
+        title,
+        files: routed.iter().map(|r| r.to.clone()).collect(),
+        dest_dir: dest_dir.to_string(),
+        target_name: project.to_string(),
+        sha256_summary: sha_summary,
         status: TransferStatus::Routed,
         created_at_ms: now_ms(),
         deployed_at_ms: None,

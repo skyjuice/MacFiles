@@ -694,17 +694,270 @@ svg { display: block; flex-shrink: 0; }
 
 /* ── Bottom FileZilla-Style Transfer Queue & Bridge Dock ── */
 .bridge-dock {
+  position: relative;
   display: flex;
   flex-direction: column;
-  height: 228px;
+  height: 236px;
   border-top: 1px solid var(--line);
   background: var(--dock-bg);
   flex-shrink: 0;
-  transition: height 0.2s var(--ease);
   overflow: hidden;
 }
 .bridge-dock.collapsed {
-  height: 38px;
+  height: 38px !important;
+}
+.dock-resizer {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 6px;
+  cursor: ns-resize;
+  z-index: 10;
+  transition: background 0.14s;
+}
+.dock-resizer:hover, .dock-resizer.dragging {
+  background: linear-gradient(90deg, transparent, var(--selection-border), transparent);
+}
+.bridge-dock.collapsed .dock-resizer { display: none; }
+
+/* Split AI Launcher Pill & Popover */
+.split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+}
+.split-btn.primary {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent-cyan));
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.25);
+}
+.split-btn.compact {
+  border-radius: 7px;
+  border-color: transparent;
+  background: transparent;
+}
+.split-btn > button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 580;
+  white-space: nowrap;
+}
+.split-btn > button:hover:not(:disabled) { background: rgba(255,255,255,0.11); }
+.split-btn > button:disabled { opacity: 0.42; cursor: not-allowed; }
+.split-btn .split-caret {
+  padding: 0 5px;
+  border-left: 1px solid rgba(128,128,128,0.22);
+}
+.split-btn.primary .split-caret { border-left-color: rgba(255,255,255,0.28); }
+
+.ai-popover {
+  position: fixed;
+  z-index: 320;
+  min-width: 242px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--control-border);
+  background: var(--modal-bg);
+  box-shadow: 0 18px 46px rgba(0,0,0,0.42);
+  backdrop-filter: blur(22px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ai-pop-head {
+  padding: 4px 8px 6px;
+  font-size: 10px;
+  font-weight: 720;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted-soft);
+}
+.ai-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.ai-pop-row:hover { background: var(--selection); }
+.ai-pop-launch {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-strong);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  font-weight: 560;
+}
+.ai-pop-star {
+  border: none;
+  background: transparent;
+  color: var(--muted-soft);
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1;
+}
+.ai-pop-star:hover { background: var(--control-bg); color: var(--warn); }
+.ai-pop-star.is-default { color: var(--warn); }
+
+/* Compact Batch-First Inbound Inbox */
+.inbox-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  height: 100%;
+  min-height: 0;
+}
+.inbox-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-bg-subtle);
+  flex-shrink: 0;
+}
+.inbox-bar-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.chip-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 580;
+}
+.chip-filter:hover { background: var(--control-bg); color: var(--ink); }
+.chip-filter.active {
+  background: var(--selection);
+  border-color: var(--selection-border);
+  color: var(--ink-strong);
+}
+.inbox-sub-input {
+  width: 78px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--control-border);
+  background: var(--input-bg);
+  color: var(--ink);
+  font: 11px var(--font-mono);
+  outline: none;
+}
+.inbox-sub-input:focus { border-color: var(--accent); width: 104px; }
+.inbox-search {
+  width: 116px;
+  height: 23px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 11px;
+  outline: none;
+}
+.inbox-search:focus { border-color: var(--accent); width: 152px; }
+.inbox-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--card-bg-subtle);
+}
+.inbox-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.inbox-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--dock-bg);
+  text-align: left;
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 720;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-soft);
+  border-bottom: 1px solid var(--line);
+}
+.inbox-table tbody tr {
+  height: 29px;
+  border-bottom: 1px solid var(--line-soft);
+  transition: background 0.1s;
+}
+.inbox-table tbody tr:hover { background: var(--control-bg); }
+.inbox-table tbody tr.checked { background: var(--selection); }
+.inbox-table td {
+  padding: 2px 8px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.inbox-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.32;
+  transition: opacity 0.12s;
+}
+.inbox-table tbody tr:hover .inbox-row-actions,
+.inbox-table tbody tr.checked .inbox-row-actions { opacity: 1; }
+.recent-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.recent-chip {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--info-border);
+  background: var(--info-bg);
+  color: var(--info-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.recent-chip:hover { filter: brightness(1.12); }
+
+/* AI Tool Row in Settings */
+.ai-edit-row {
+  display: grid;
+  grid-template-columns: 36px 26px minmax(110px, 1.1fr) 114px minmax(120px, 1.3fr) 74px 28px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-bg);
 }
 .dock-bar {
   height: 38px;
@@ -1107,10 +1360,15 @@ svg { display: block; flex-shrink: 0; }
         <button class="btn sm icon-only ghost" id="btnTerminal" title="Open Active Folder in Terminal">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
         </button>
-        <button class="btn sm ghost" id="btnClaude" title="Open Active Folder in Claude Code" style="font-size:11.5px;padding:0 8px;">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.5L19.5 10l-5.6 1.5L12 17l-1.9-5.5L4.5 10l5.6-1.5z"/></svg>
-          <span>Claude</span>
-        </button>
+        <div class="split-btn compact" id="aiToolbarSplit">
+          <button id="btnAiMain" title="Open Active Folder in Default AI Tool">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.5L19.5 10l-5.6 1.5L12 17l-1.9-5.5L4.5 10l5.6-1.5z"/></svg>
+            <span id="btnAiLabel">AI</span>
+          </button>
+          <button class="split-caret" id="btnAiCaret" title="Choose AI Tool (Antigravity, Codex, OpenCode, Claude…)">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
         <button class="btn sm icon-only ghost" id="btnReveal" title="Reveal in Finder">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </button>
@@ -1175,8 +1433,9 @@ svg { display: block; flex-shrink: 0; }
       <div class="pane-card" data-pane="right" id="paneRight"></div>
     </div>
 
-    <!-- Bottom Collapsible FileZilla-Style Transfer Queue & Bridge Dock -->
+    <!-- Bottom Collapsible & Resizable FileZilla-Style Transfer Queue & Bridge Dock -->
     <section class="bridge-dock" id="bridgeDock">
+      <div class="dock-resizer" id="dockResizer" title="Drag to resize · Double-click to toggle tall/compact"></div>
       <div class="dock-bar">
         <div class="dock-tabs">
           <button class="dtab active" data-dtab="queue">
@@ -1216,6 +1475,9 @@ svg { display: block; flex-shrink: 0; }
 
 <!-- Context Menu -->
 <div class="ctx-menu hidden" id="ctxMenu"></div>
+
+<!-- AI Tool Picker Popover -->
+<div class="ai-popover hidden" id="aiPopover"></div>
 
 <!-- Settings Modal -->
 <div class="backdrop hidden" id="settingsModal"></div>
@@ -1260,14 +1522,103 @@ svg { display: block; flex-shrink: 0; }
     compareMode: false,
     compareResult: null,
     dockOpen: true,
+    dockHeight: 236,
     dockTab: 'queue', // 'queue' | 'inbox' | 'automation' | 'inspector'
     previewData: null,
-    inboxProjectChoices: {},
-    dragPayload: null, // { fromPane, paths }
+    inboxSelected: new Set(),
+    inboxLastIdx: -1,
+    inboxSourceFilter: 'all',
+    inboxSearch: '',
+    inboxProject: '',
+    inboxSubfolder: 'data',
+    inboxAction: 'move', // 'move' | 'copy'
+    dragPayload: null, // { fromPane: 'left' | 'right' | 'inbox', paths }
     settingsOpen: false,
     settingsTab: 'folders',
     settingsDraft: null,
   };
+
+  function enabledAiTools() {
+    if (!state.snap || !Array.isArray(state.snap.config.ai_tools)) return [];
+    const list = state.snap.config.ai_tools.filter((t) => t.enabled);
+    return list.length > 0 ? list : state.snap.config.ai_tools;
+  }
+
+  function defaultAiTool() {
+    if (!state.snap || !Array.isArray(state.snap.config.ai_tools)) {
+      return { id: 'claude', name: 'Claude Code', kind: 'terminal_cli', command: 'claude', enabled: true };
+    }
+    const tools = state.snap.config.ai_tools;
+    const defId = state.snap.config.default_ai_tool_id;
+    return tools.find((t) => t.id === defId && t.enabled)
+      || tools.find((t) => t.enabled)
+      || tools[0]
+      || { id: 'claude', name: 'Claude Code', kind: 'terminal_cli', command: 'claude', enabled: true };
+  }
+
+  function closeAiPopover() {
+    const pop = document.getElementById('aiPopover');
+    if (pop) pop.classList.add('hidden');
+  }
+
+  function openAiPopover(anchorEl, opts) {
+    const pop = document.getElementById('aiPopover');
+    const tools = enabledAiTools();
+    const def = defaultAiTool();
+    const headerText = opts.mode === 'inbox' ? 'Route & Open with AI' : 'Open Folder with AI';
+
+    pop.innerHTML = `
+      <div class="ai-pop-head">${esc(headerText)}</div>
+      ${tools.map((t) => {
+        const isDef = def && t.id === def.id;
+        const kindTag = t.kind === 'mac_app' ? '<span class="pill cyan">APP</span>' : '<span class="pill">CLI</span>';
+        return `<div class="ai-pop-row">
+          <button class="ai-pop-launch" data-pop-run="${esc(t.id)}" title="${esc(t.command)}">
+            <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</span>
+            ${kindTag}
+          </button>
+          <button class="ai-pop-star ${isDef ? 'is-default' : ''}" data-pop-def="${esc(t.id)}" title="${isDef ? 'Current Default' : 'Set as Default AI'}">${isDef ? '★' : '☆'}</button>
+        </div>`;
+      }).join('')}
+      <div class="ctx-sep"></div>
+      <button class="ctx-item" id="aiPopConfig"><span>Configure AI Tools…</span><span class="ctx-kbd">⌘,</span></button>
+    `;
+
+    pop.classList.remove('hidden');
+    const rect = anchorEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 246;
+    const ph = pop.offsetHeight || 220;
+    const left = Math.max(8, Math.min(rect.right - pw, window.innerWidth - pw - 10));
+    const spaceBelow = window.innerHeight - rect.bottom - 10;
+    const top = spaceBelow >= ph ? rect.bottom + 5 : Math.max(8, rect.top - ph - 5);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+
+    pop.querySelectorAll('[data-pop-run]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const tid = b.dataset.popRun;
+        closeAiPopover();
+        if (opts.mode === 'inbox') {
+          doRouteInboxBatch(opts.paths, tid);
+        } else {
+          postIpc({ cmd: 'launch_ai_tool', dir: opts.dir, tool_id: tid });
+        }
+      };
+    });
+    pop.querySelectorAll('[data-pop-def]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        postIpc({ cmd: 'set_default_ai_tool', tool_id: b.dataset.popDef });
+        closeAiPopover();
+      };
+    });
+    document.getElementById('aiPopConfig').onclick = (e) => {
+      e.stopPropagation();
+      closeAiPopover();
+      openSettings('apps');
+    };
+  }
 
   let reqSeq = 0;
   let tabSeq = 0;
@@ -1571,6 +1922,11 @@ svg { display: block; flex-shrink: 0; }
     const dest = explicitDest || panePath(toId);
     try {
       await callIpc('transfer_entries', { sources: sel, dest_dir: dest, mode });
+      if (fromId === 'inbox') {
+        if (mode === 'copy') postIpc({ cmd: 'dismiss_inbox_batch', paths: sel });
+        else postIpc({ cmd: 'scan_inbox_now' });
+        sel.forEach((p) => state.inboxSelected.delete(p));
+      }
       await reloadBothPanes();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1616,6 +1972,18 @@ svg { display: block; flex-shrink: 0; }
     document.getElementById('btnCompare').classList.toggle('active', state.compareMode);
     document.getElementById('spCompare').classList.toggle('active', state.compareMode);
     document.getElementById('btnHidden').classList.toggle('active', state.snap.config.show_hidden_files);
+
+    const defAi = defaultAiTool();
+    const aiLbl = document.getElementById('btnAiLabel');
+    const aiMain = document.getElementById('btnAiMain');
+    if (aiLbl && defAi) aiLbl.textContent = defAi.name;
+    if (aiMain && defAi) aiMain.title = `Open Active Folder in ${defAi.name} (${defAi.command})`;
+
+    // Prune stale inbox selection keys
+    const liveInbox = new Set((state.snap.inbox || []).map((i) => i.path));
+    for (const k of Array.from(state.inboxSelected)) {
+      if (!liveInbox.has(k)) state.inboxSelected.delete(k);
+    }
 
     renderSidebar();
     renderDiffBanner();
@@ -1991,7 +2359,9 @@ svg { display: block; flex-shrink: 0; }
       e.preventDefault();
       el.classList.remove('drop-target');
       if (!state.dragPayload || state.dragPayload.fromPane === paneId) return;
-      const mode = e.altKey ? 'move' : 'copy';
+      const mode = state.dragPayload.fromPane === 'inbox'
+        ? (e.altKey ? 'copy' : 'move')
+        : (e.altKey ? 'move' : 'copy');
       const payload = state.dragPayload;
       state.dragPayload = null;
       await transferBetweenPanes(payload.fromPane, paneId, mode, payload.paths, cur);
@@ -2069,7 +2439,9 @@ svg { display: block; flex-shrink: 0; }
           rowEl.classList.remove('folder-drop');
           el.classList.remove('drop-target');
           if (!state.dragPayload) return;
-          const mode = e.altKey ? 'move' : 'copy';
+          const mode = state.dragPayload.fromPane === 'inbox'
+            ? (e.altKey ? 'copy' : 'move')
+            : (e.altKey ? 'move' : 'copy');
           const payload = state.dragPayload;
           state.dragPayload = null;
           await transferBetweenPanes(payload.fromPane, paneId, mode, payload.paths, entry.path);
@@ -2083,6 +2455,7 @@ svg { display: block; flex-shrink: 0; }
     const s = state.snap;
     const dock = document.getElementById('bridgeDock');
     dock.classList.toggle('collapsed', !state.dockOpen);
+    if (state.dockOpen) dock.style.height = state.dockHeight + 'px';
 
     const bIn = document.getElementById('badgeInbox');
     bIn.textContent = String(s.pending_count);
@@ -2181,54 +2554,271 @@ svg { display: block; flex-shrink: 0; }
         });
       }
     } else if (state.dockTab === 'inbox') {
-      acts.innerHTML = `<button class="btn sm" id="dkScanInbox">Scan Now</button>`;
+      acts.innerHTML = `
+        <button class="btn sm ghost" id="dkNewRuleIn" title="Save selected pattern + project as an automatic Auto-Route Rule">+ Auto-Rule</button>
+        <button class="btn sm" id="dkScanInbox">Scan Now</button>
+      `;
       document.getElementById('dkScanInbox').onclick = () => postIpc({ cmd: 'scan_inbox_now' });
+      document.getElementById('dkNewRuleIn').onclick = () => promptQuickRuleFromInbox();
 
       if (s.inbox.length === 0) {
         body.innerHTML = `<div class="empty-state" style="padding:26px;">Inbox clear — new exports arriving from SharePoint / OneDrive or Downloads appear here automatically.</div>`;
       } else {
-        body.innerHTML = `<div class="dock-grid">` + s.inbox.map((item) => {
-          const remembered = s.config.last_project_by_source[item.source] || s.projects[0] || '';
-          const chosen = state.inboxProjectChoices[item.path] ?? remembered;
-          const opts = s.projects.map((p) => `<option value="${esc(p)}" ${p === chosen ? 'selected' : ''}>${esc(p)}</option>`).join('');
-          return `<div class="glass-card">
-            <div class="card-row">
-              ${fileSvg(item.name.split('.').pop() || '', false)}
-              <span class="card-title" title="${esc(item.path)}">${esc(item.name)}</span>
-              <button class="btn sm icon-only ghost" data-dismiss="${esc(item.path)}" title="Dismiss">×</button>
-            </div>
-            <div class="card-meta">
-              <button class="link-btn" data-jump-src="${esc(item.source)}">${esc(baseName(item.source))}</button>
-              <span>·</span><span>${formatSize(item.size, false)}</span>
-              <span>·</span><span>${timeAgo(item.detected_at_ms)}</span>
-            </div>
-            <div class="card-row">
-              <select class="select-sm" style="flex:1;min-width:0;" data-proj-sel="${esc(item.path)}">
-                ${!chosen ? '<option value="">Choose project…</option>' : ''}
-                ${opts}
-                <option value="__new__">+ New project…</option>
-              </select>
-              <button class="btn sm" data-route-m="${esc(item.path)}" ${!chosen ? 'disabled' : ''}>Move</button>
-              <button class="btn sm primary" data-route-c="${esc(item.path)}" ${!chosen ? 'disabled' : ''}>+ Claude</button>
-            </div>
-          </div>`;
-        }).join('') + `</div>`;
+        // Group source folder counts
+        const sourceCounts = new Map();
+        for (const it of s.inbox) {
+          sourceCounts.set(it.source, (sourceCounts.get(it.source) || 0) + 1);
+        }
+        if (state.inboxSourceFilter !== 'all' && !sourceCounts.has(state.inboxSourceFilter)) {
+          state.inboxSourceFilter = 'all';
+        }
 
-        body.querySelectorAll('[data-jump-src]').forEach((b) => { b.onclick = () => navigatePane('right', b.dataset.jumpSrc); });
-        body.querySelectorAll('[data-dismiss]').forEach((b) => { b.onclick = () => postIpc({ cmd: 'dismiss_inbox', path: b.dataset.dismiss }); });
-        body.querySelectorAll('[data-proj-sel]').forEach((sel) => {
-          sel.onchange = async () => {
-            if (sel.value === '__new__') {
-              const name = await promptNewProject();
-              if (name) state.inboxProjectChoices[sel.dataset.projSel] = name;
+        const q = state.inboxSearch.trim().toLowerCase();
+        const visible = s.inbox.filter((it) => {
+          if (state.inboxSourceFilter !== 'all' && it.source !== state.inboxSourceFilter) return false;
+          if (q && !it.name.toLowerCase().includes(q) && !baseName(it.source).toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        // Resolve default project selection once for the shared batch bar
+        if (!state.inboxProject || (!s.projects.includes(state.inboxProject) && state.inboxProject !== '__new__')) {
+          const refSource = visible[0]?.source || s.inbox[0]?.source || '';
+          state.inboxProject = s.config.last_project_by_source[refSource]
+            || (s.config.recent_projects && s.config.recent_projects[0])
+            || s.projects[0]
+            || '';
+        }
+
+        const selectedVisible = visible.filter((it) => state.inboxSelected.has(it.path));
+        const allChecked = visible.length > 0 && selectedVisible.length === visible.length;
+        const checkedCount = state.inboxSelected.size;
+        const defAi = defaultAiTool();
+        const actionPaths = checkedCount > 0 ? Array.from(state.inboxSelected) : (visible.length === 1 ? [visible[0].path] : []);
+        const actionCount = actionPaths.length;
+
+        const projOpts = s.projects.map((p) =>
+          `<option value="${esc(p)}" ${p === state.inboxProject ? 'selected' : ''}>${esc(p)}</option>`
+        ).join('');
+        const recentChips = (s.config.recent_projects || [])
+          .filter((p) => s.projects.includes(p))
+          .slice(0, 3);
+
+        body.innerHTML = `<div class="inbox-shell">
+          <div class="inbox-bar">
+            <button class="chip-filter ${state.inboxSourceFilter === 'all' ? 'active' : ''}" data-in-src="all">All (${s.inbox.length})</button>
+            ${Array.from(sourceCounts.entries()).map(([src, cnt]) =>
+              `<button class="chip-filter ${state.inboxSourceFilter === src ? 'active' : ''}" data-in-src="${esc(src)}" title="${esc(src)}">${esc(baseName(src))} (${cnt})</button>`
+            ).join('')}
+            <input class="inbox-search" id="inSearch" value="${esc(state.inboxSearch)}" placeholder="Filter inbox…" spellcheck="false">
+
+            <div class="inbox-bar-sep"></div>
+
+            <select class="select-sm" id="inBatchProj" style="height:24px;font-size:11.5px;max-width:165px;" title="Target project">
+              ${!state.inboxProject ? '<option value="">Project…</option>' : ''}
+              ${projOpts}
+              <option value="__new__">+ New project…</option>
+            </select>
+            <input class="inbox-sub-input" id="inBatchSub" list="inSubPresets" value="${esc(state.inboxSubfolder)}" placeholder="subfolder" title="Subfolder inside project (blank = project root)">
+            <datalist id="inSubPresets"><option value="data"><option value="raw"><option value="imports"><option value="."></datalist>
+
+            <div class="seg" style="padding:1px;">
+              <button data-in-act="move" class="${state.inboxAction === 'move' ? 'active' : ''}" style="padding:2px 7px;font-size:10.5px;">Move</button>
+              <button data-in-act="copy" class="${state.inboxAction === 'copy' ? 'active' : ''}" style="padding:2px 7px;font-size:10.5px;">Copy</button>
+            </div>
+
+            <button class="btn sm" id="inBatchRoute" ${!state.inboxProject || actionCount === 0 ? 'disabled' : ''} title="Route selected files to project">
+              ${state.inboxAction === 'copy' ? 'Copy' : 'Route'}${actionCount > 0 ? ` (${actionCount})` : ''}
+            </button>
+
+            <div class="split-btn primary" id="inAiSplit">
+              <button id="inBatchRouteAi" ${!state.inboxProject || actionCount === 0 ? 'disabled' : ''} title="Route selected files & open ${esc(defAi.name)} once">
+                <span>+ ${esc(defAi.name)}</span>
+              </button>
+              <button class="split-caret" id="inBatchAiCaret" ${!state.inboxProject || actionCount === 0 ? 'disabled' : ''} title="Route & choose AI tool">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+
+            <button class="btn sm ghost" id="inBatchDismiss" ${checkedCount === 0 ? 'disabled' : ''} title="Dismiss selected items">Dismiss${checkedCount > 0 ? ` (${checkedCount})` : ''}</button>
+
+            ${recentChips.length > 0 && actionCount > 0 ? `
+              <div class="inbox-bar-sep"></div>
+              <div class="recent-chips" title="1-click route selected items to a recent project">
+                ${recentChips.map((rp) => `<button class="recent-chip" data-quick-proj="${esc(rp)}">→ ${esc(rp)}</button>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="inbox-table-wrap">
+            ${visible.length === 0 ? `<div class="empty-state" style="padding:18px;">No inbox items match the current filter.</div>` : `
+            <table class="inbox-table">
+              <thead>
+                <tr>
+                  <th style="width:28px;"><input type="checkbox" id="inCheckAll" ${allChecked ? 'checked' : ''} title="Select all visible"></th>
+                  <th>File</th>
+                  <th style="width:130px;">Source</th>
+                  <th style="width:74px;text-align:right;">Size</th>
+                  <th style="width:74px;">Arrived</th>
+                  <th style="width:132px;text-align:right;">Quick</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${visible.map((item, idx) => {
+                  const checked = state.inboxSelected.has(item.path);
+                  const ruleBadge = item.matched_rule ? ` <span class="pill info" title="${esc(item.matched_rule)}">RULE</span>` : '';
+                  return `<tr class="${checked ? 'checked' : ''}" draggable="true" data-in-idx="${idx}" data-in-path="${esc(item.path)}">
+                    <td><input type="checkbox" data-in-chk="${esc(item.path)}" ${checked ? 'checked' : ''}></td>
+                    <td style="max-width:340px;overflow:hidden;text-overflow:ellipsis;">
+                      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+                        ${fileSvg(item.name.split('.').pop() || '', false)}
+                        <span style="overflow:hidden;text-overflow:ellipsis;color:var(--ink-strong);font-weight:530;" title="${esc(item.path)}">${esc(item.name)}</span>
+                        ${ruleBadge}
+                      </div>
+                    </td>
+                    <td><button class="link-btn" data-jump-src="${esc(item.source)}" title="${esc(item.source)}">${esc(baseName(item.source))}</button></td>
+                    <td class="mono" style="text-align:right;font-size:11px;color:var(--muted);">${formatSize(item.size, false)}</td>
+                    <td style="font-size:11px;color:var(--muted);">${timeAgo(item.detected_at_ms)}</td>
+                    <td style="text-align:right;">
+                      <span class="inbox-row-actions">
+                        <button class="btn sm ghost" data-in-insp="${esc(item.path)}" title="Quick Inspect & SHA-256">View</button>
+                        <button class="btn sm" data-in-one="${esc(item.path)}" ${!state.inboxProject ? 'disabled' : ''} title="Route to ${esc(state.inboxProject || 'project')}">→</button>
+                        <button class="btn sm icon-only ghost" data-dismiss="${esc(item.path)}" title="Dismiss">×</button>
+                      </span>
+                    </td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>`}
+          </div>
+        </div>`;
+
+        // Wire source filter pills & search
+        body.querySelectorAll('[data-in-src]').forEach((b) => {
+          b.onclick = () => { state.inboxSourceFilter = b.dataset.inSrc; renderDock(); };
+        });
+        const inSrch = document.getElementById('inSearch');
+        inSrch.oninput = () => {
+          const pos = inSrch.selectionStart;
+          state.inboxSearch = inSrch.value;
+          renderDock();
+          const next = document.getElementById('inSearch');
+          if (next) { next.focus(); next.setSelectionRange(pos, pos); }
+        };
+
+        // Shared destination controls
+        const selProj = document.getElementById('inBatchProj');
+        selProj.onchange = async () => {
+          if (selProj.value === '__new__') {
+            const name = await promptNewProject();
+            if (name) state.inboxProject = name;
+          } else {
+            state.inboxProject = selProj.value;
+          }
+          renderDock();
+        };
+        const subInp = document.getElementById('inBatchSub');
+        subInp.oninput = () => { state.inboxSubfolder = subInp.value; };
+        body.querySelectorAll('[data-in-act]').forEach((b) => {
+          b.onclick = () => { state.inboxAction = b.dataset.inAct; renderDock(); };
+        });
+
+        // Batch actions
+        document.getElementById('inBatchRoute').onclick = () => doRouteInboxBatch(actionPaths, null);
+        document.getElementById('inBatchRouteAi').onclick = () => doRouteInboxBatch(actionPaths, 'default');
+        document.getElementById('inBatchAiCaret').onclick = (e) => {
+          e.stopPropagation();
+          openAiPopover(document.getElementById('inAiSplit'), { mode: 'inbox', paths: actionPaths });
+        };
+        document.getElementById('inBatchDismiss').onclick = () => {
+          const paths = Array.from(state.inboxSelected);
+          if (paths.length === 0) return;
+          paths.forEach((p) => state.inboxSelected.delete(p));
+          postIpc({ cmd: 'dismiss_inbox_batch', paths });
+        };
+        body.querySelectorAll('[data-quick-proj]').forEach((b) => {
+          b.onclick = () => {
+            state.inboxProject = b.dataset.quickProj;
+            doRouteInboxBatch(actionPaths, null);
+          };
+        });
+
+        // Header select-all checkbox
+        const chkAll = document.getElementById('inCheckAll');
+        if (chkAll) {
+          chkAll.onchange = () => {
+            if (chkAll.checked) visible.forEach((it) => state.inboxSelected.add(it.path));
+            else visible.forEach((it) => state.inboxSelected.delete(it.path));
+            renderDock();
+          };
+        }
+
+        // Row selection (Shift-click range + checkbox + drag-and-drop to Explorer panes!)
+        body.querySelectorAll('tr[data-in-path]').forEach((tr) => {
+          const idx = Number(tr.dataset.inIdx);
+          const p = tr.dataset.inPath;
+          tr.onclick = (e) => {
+            if (e.target.closest('button, input')) return;
+            if (e.shiftKey && state.inboxLastIdx >= 0) {
+              const [a, b] = [Math.min(state.inboxLastIdx, idx), Math.max(state.inboxLastIdx, idx)];
+              for (let i = a; i <= b; i++) state.inboxSelected.add(visible[i].path);
             } else {
-              state.inboxProjectChoices[sel.dataset.projSel] = sel.value;
+              if (state.inboxSelected.has(p)) state.inboxSelected.delete(p);
+              else state.inboxSelected.add(p);
+              state.inboxLastIdx = idx;
+            }
+            renderDock();
+          };
+          tr.ondblclick = () => loadInspector(p);
+          tr.ondragstart = (e) => {
+            const dragPaths = state.inboxSelected.has(p)
+              ? Array.from(state.inboxSelected)
+              : [p];
+            state.dragPayload = { fromPane: 'inbox', paths: dragPaths };
+            e.dataTransfer.effectAllowed = 'copyMove';
+            e.dataTransfer.setData('text/plain', dragPaths.join('\n'));
+          };
+          tr.ondragend = () => {
+            state.dragPayload = null;
+            document.querySelectorAll('.drop-target, .folder-drop').forEach((n) => {
+              n.classList.remove('drop-target'); n.classList.remove('folder-drop');
+            });
+          };
+        });
+
+        body.querySelectorAll('[data-in-chk]').forEach((chk) => {
+          chk.onclick = (e) => {
+            e.stopPropagation();
+            const p = chk.dataset.inChk;
+            const tr = chk.closest('tr');
+            const idx = tr ? Number(tr.dataset.inIdx) : -1;
+            if (e.shiftKey && state.inboxLastIdx >= 0 && idx >= 0) {
+              const [a, b] = [Math.min(state.inboxLastIdx, idx), Math.max(state.inboxLastIdx, idx)];
+              for (let i = a; i <= b; i++) state.inboxSelected.add(visible[i].path);
+            } else {
+              if (chk.checked) state.inboxSelected.add(p);
+              else state.inboxSelected.delete(p);
+              state.inboxLastIdx = idx;
             }
             renderDock();
           };
         });
-        body.querySelectorAll('[data-route-m]').forEach((b) => { b.onclick = () => doRouteInbox(b.dataset.routeM, false); });
-        body.querySelectorAll('[data-route-c]').forEach((b) => { b.onclick = () => doRouteInbox(b.dataset.routeC, true); });
+
+        body.querySelectorAll('[data-jump-src]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); navigatePane('right', b.dataset.jumpSrc); };
+        });
+        body.querySelectorAll('[data-in-insp]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); loadInspector(b.dataset.inInsp); };
+        });
+        body.querySelectorAll('[data-in-one]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); doRouteInboxBatch([b.dataset.inOne], null); };
+        });
+        body.querySelectorAll('[data-dismiss]').forEach((b) => {
+          b.onclick = (e) => {
+            e.stopPropagation();
+            state.inboxSelected.delete(b.dataset.dismiss);
+            postIpc({ cmd: 'dismiss_inbox', path: b.dataset.dismiss });
+          };
+        });
       }
     } else if (state.dockTab === 'automation') {
       acts.innerHTML = `
@@ -2260,13 +2850,18 @@ svg { display: block; flex-shrink: 0; }
           </div>`;
         }
         for (const r of rules) {
+          const destLbl = r.target_subfolder && r.target_subfolder !== '.' ? `${r.target_project}/${r.target_subfolder}` : r.target_project;
+          const aiSel = r.launch_ai_tool || (r.open_claude ? 'default' : '');
+          const aiBadge = aiSel
+            ? ` · <span class="pill cyan">+ ${esc(aiSel === 'default' ? defaultAiTool().name : ((s.config.ai_tools || []).find((t) => t.id === aiSel)?.name || aiSel))}</span>`
+            : '';
           html += `<div class="glass-card">
             <div class="card-row">
               <span class="pill info">IN RULE</span>
               <span class="card-title">${esc(r.name)}</span>
               <label class="switch"><input type="checkbox" data-rtog="${esc(r.id)}" ${r.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
             </div>
-            <div class="card-meta"><span class="pill">${esc(r.pattern)}</span> → <strong>${esc(r.target_project)}/${esc(r.target_subfolder)}</strong></div>
+            <div class="card-meta"><span class="pill">${esc(r.pattern)}</span> → <strong>${esc(destLbl)}</strong>${aiBadge}</div>
           </div>`;
         }
         html += `</div>`;
@@ -2312,17 +2907,111 @@ svg { display: block; flex-shrink: 0; }
     }
   }
 
-  async function doRouteInbox(itemPath, openClaude) {
-    const item = state.snap.inbox.find((i) => i.path === itemPath);
-    if (!item) return;
-    const project = state.inboxProjectChoices[itemPath]
-      || state.snap.config.last_project_by_source[item.source]
-      || state.snap.projects[0];
+  async function doRouteInboxBatch(paths, launchAiToolId) {
+    if (!paths || paths.length === 0) {
+      showToast('Select one or more inbox files first', 'error');
+      return;
+    }
+    const project = state.inboxProject || state.snap.projects[0];
     if (!project) { showToast('Choose or create a project first', 'error'); return; }
     try {
-      await callIpc('route_inbox', { path: itemPath, project, subfolder: 'data', open_claude: openClaude });
+      await callIpc('route_inbox_batch', {
+        paths,
+        project,
+        subfolder: state.inboxSubfolder,
+        action: state.inboxAction,
+        launch_ai_tool_id: launchAiToolId || null,
+      });
+      paths.forEach((p) => state.inboxSelected.delete(p));
       await reloadBothPanes();
     } catch (err) { showToast(err.message, 'error'); }
+  }
+
+  function inferGlobFromSelection() {
+    const picked = Array.from(state.inboxSelected);
+    const sample = picked[0] || (state.snap.inbox[0] && state.snap.inbox[0].path) || '';
+    const name = baseName(sample);
+    if (!name) return '*.csv,*.xlsx';
+    const dot = name.lastIndexOf('.');
+    const ext = dot > 0 ? name.slice(dot + 1) : '';
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const prefixMatch = stem.match(/^([A-Za-z][A-Za-z0-9_-]{2,})[ _-]\d/);
+    if (prefixMatch && ext) return `${prefixMatch[1]}*.${ext}`;
+    return ext ? `*.${ext}` : name;
+  }
+
+  function promptQuickRuleFromInbox() {
+    const s = state.snap;
+    const patGuess = inferGlobFromSelection();
+    const projGuess = state.inboxProject || s.projects[0] || '';
+    const subGuess = state.inboxSubfolder || 'data';
+    const aiOpts = enabledAiTools().map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+    const projOpts = s.projects.map((p) => `<option value="${esc(p)}" ${p === projGuess ? 'selected' : ''}>${esc(p)}</option>`).join('');
+
+    const wrap = document.getElementById('promptModal');
+    wrap.innerHTML = `<div class="modal sm" role="dialog">
+      <div class="modal-head"><h2>Save as Auto-Route Rule</h2><button class="btn sm icon-only ghost" id="qrClose">×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Filename Glob Pattern</label>
+          <input class="input-sm" id="qrPat" value="${esc(patGuess)}" placeholder="e.g. sales_*.csv,*.xlsx" spellcheck="false">
+          <div class="hint">Future matching files from watched folders route automatically without manual triage.</div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Target Project</label>
+            <input class="input-sm" id="qrProj" list="qrProjList" value="${esc(projGuess)}" placeholder="Project name">
+            <datalist id="qrProjList">${projOpts}</datalist>
+          </div>
+          <div class="field">
+            <label>Subfolder</label>
+            <input class="input-sm" id="qrSub" value="${esc(subGuess)}" placeholder="data (or blank)">
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Action</label>
+            <select class="select-sm" id="qrAct">
+              <option value="move" ${state.inboxAction === 'move' ? 'selected' : ''}>Move</option>
+              <option value="copy" ${state.inboxAction === 'copy' ? 'selected' : ''}>Copy</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Auto-Launch AI</label>
+            <select class="select-sm" id="qrAi">
+              <option value="">None</option>
+              <option value="default">Default AI (${esc(defaultAiTool().name)})</option>
+              ${aiOpts}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="qrCancel">Cancel</button>
+        <button class="btn primary" id="qrSave">Save &amp; Apply Rule</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+    const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+    document.getElementById('qrClose').onclick = close;
+    document.getElementById('qrCancel').onclick = close;
+    document.getElementById('qrSave').onclick = () => {
+      const pattern = document.getElementById('qrPat').value.trim();
+      const target_project = document.getElementById('qrProj').value.trim();
+      const target_subfolder = document.getElementById('qrSub').value.trim();
+      const action = document.getElementById('qrAct').value;
+      const launch_ai_tool = document.getElementById('qrAi').value;
+      close();
+      postIpc({
+        cmd: 'create_rule_from_inbox',
+        name: `${pattern} → ${target_project}`,
+        pattern,
+        target_project,
+        target_subfolder,
+        action,
+        launch_ai_tool,
+      });
+    };
   }
 
   // ── Prompt & Stage Modals ──
@@ -2451,7 +3140,11 @@ svg { display: block; flex-shrink: 0; }
       { label: 'Copy Path', kbd: '⌘⇧C', act: () => { postIpc({ cmd: 'copy_text', text: p }); showToast('Copied path'); } },
       { label: 'Copy cd Command', act: () => { postIpc({ cmd: 'copy_text', text: `cd '${dir.replace(/'/g, "'\\''")}'` }); showToast('Copied cd command'); } },
       { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir }) },
-      { label: 'Open in Claude Code', act: () => postIpc({ cmd: 'open_claude', dir }) },
+      ...enabledAiTools().slice(0, 6).map((t) => ({
+        label: `Open in ${t.name}`,
+        kbd: t.id === defaultAiTool().id ? '★' : '',
+        act: () => postIpc({ cmd: 'launch_ai_tool', dir, tool_id: t.id }),
+      })),
       { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path: p }) },
       { sep: true },
       { label: 'New Folder…', kbd: '⌘⇧N', act: () => promptNewFolder() },
@@ -2484,7 +3177,13 @@ svg { display: block; flex-shrink: 0; }
       b.onclick = () => { menu.classList.add('hidden'); items[Number(b.dataset.cidx)].act(); };
     });
   }
-  document.addEventListener('click', () => document.getElementById('ctxMenu').classList.add('hidden'));
+  document.addEventListener('click', (e) => {
+    document.getElementById('ctxMenu').classList.add('hidden');
+    const pop = document.getElementById('aiPopover');
+    if (pop && !pop.contains(e.target) && !e.target.closest('#aiToolbarSplit') && !e.target.closest('#inAiSplit')) {
+      pop.classList.add('hidden');
+    }
+  });
 
   // ── Settings Modal ──
   function openSettings(tab = 'folders') {
@@ -2639,7 +3338,12 @@ svg { display: block; flex-shrink: 0; }
           <div style="flex:1;"><strong>Inbound Auto-Route Rules (SharePoint → Mac Projects)</strong><div class="hint">Automatically move/copy matching incoming files into project folders.</div></div>
           <button class="btn sm primary" id="stAddRule">+ Add Rule</button>
         </div>
-        ${d.auto_route_rules.map((r, i) => `
+        ${d.auto_route_rules.map((r, i) => {
+          const curAi = r.launch_ai_tool || (r.open_claude ? 'default' : '');
+          const aiSelOpts = (d.ai_tools || []).map((t) =>
+            `<option value="${esc(t.id)}" ${curAi === t.id ? 'selected' : ''}>${esc(t.name)}</option>`
+          ).join('');
+          return `
           <div class="edit-card" data-ridx="${i}">
             <div class="card-row">
               <label class="switch"><input type="checkbox" data-rf-bool="enabled" ${r.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
@@ -2658,17 +3362,54 @@ svg { display: block; flex-shrink: 0; }
                   <option value="copy" ${r.action === 'copy' ? 'selected' : ''}>Copy</option>
                 </select>
               </div>
-              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;"><input type="checkbox" data-rf-bool="open_claude" ${r.open_claude ? 'checked' : ''}> Open Claude</label>
+              <div class="field"><label>Launch AI Tool</label>
+                <select class="select-sm" data-rf="launch_ai_tool">
+                  <option value="" ${curAi === '' ? 'selected' : ''}>None</option>
+                  <option value="default" ${curAi === 'default' ? 'selected' : ''}>Default AI</option>
+                  ${aiSelOpts}
+                </select>
+              </div>
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;"><input type="checkbox" data-rf-bool="notify" ${r.notify ? 'checked' : ''}> Notify macOS</label>
             </div>
-          </div>
-        `).join('')}
+          </div>`;
+        }).join('')}
       `;
     } else {
       const th = state.snap.config.theme;
+      const instMap = state.snap.ai_tools_installed || {};
+      const aiList = d.ai_tools || [];
       bodyHtml = `
+        <div class="card-row">
+          <div style="flex:1;">
+            <strong style="font-size:13px;">AI Tools &amp; Launchers</strong>
+            <div class="hint">Configure CLIs (<code>agy</code>, <code>claude</code>, <code>codex</code>, <code>opencode</code>, <code>hermes</code>) or native macOS apps (<code>Antigravity IDE</code>, <code>Cursor</code>). Click ★ to set your default.</div>
+          </div>
+          <button class="btn sm" id="stDetectAi">Auto-Detect</button>
+          <button class="btn sm primary" id="stAddAi">+ Add Tool</button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${aiList.map((t, i) => {
+            const isDef = d.default_ai_tool_id === t.id;
+            const inst = Boolean(instMap[t.id]);
+            return `<div class="ai-edit-row" data-aidx="${i}">
+              <label class="switch" title="Enable/disable in menus"><input type="checkbox" data-af-bool="enabled" ${t.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
+              <button class="ai-pop-star ${isDef ? 'is-default' : ''}" data-af-def="${esc(t.id)}" title="${isDef ? 'Default AI tool' : 'Set as default'}">${isDef ? '★' : '☆'}</button>
+              <input class="input-sm" data-af="name" value="${esc(t.name)}" placeholder="Display Name">
+              <select class="select-sm" data-af="kind">
+                <option value="terminal_cli" ${t.kind === 'terminal_cli' ? 'selected' : ''}>Terminal CLI</option>
+                <option value="mac_app" ${t.kind === 'mac_app' ? 'selected' : ''}>macOS App</option>
+              </select>
+              <input class="input-sm mono" style="font-size:11.5px;" data-af="command" value="${esc(t.command)}" placeholder="${t.kind === 'mac_app' ? 'App Name (e.g. Antigravity IDE)' : 'CLI command (e.g. codex)'}">
+              <span class="pill ${inst ? 'ok' : ''}" style="justify-content:center;">${inst ? 'Found ✓' : 'Custom'}</span>
+              <button class="btn sm icon-only ghost" data-rm-ai="${i}" title="Remove" ${aiList.length <= 1 ? 'disabled' : ''}>×</button>
+            </div>`;
+          }).join('')}
+        </div>
+
+        <div style="height:1px;background:var(--line);"></div>
+
         <div class="grid-2">
-          <div class="field"><label>Terminal App</label>
+          <div class="field"><label>Terminal App (for CLI tools)</label>
             <select class="select-sm" id="stTerminal">
               <option value="Terminal" ${d.terminal === 'Terminal' ? 'selected' : ''}>Terminal.app</option>
               <option value="iTerm2" ${d.terminal === 'iTerm2' ? 'selected' : ''}>iTerm2</option>
@@ -2676,11 +3417,10 @@ svg { display: block; flex-shrink: 0; }
               <option value="Ghostty" ${d.terminal === 'Ghostty' ? 'selected' : ''}>Ghostty</option>
             </select>
           </div>
-          <div class="field"><label>Claude Code CLI</label><input class="input-sm" id="stClaudeCmd" value="${esc(d.claude_command)}"></div>
-        </div>
-        <div class="field">
-          <label>Glass Opacity (${Math.round((th.opacity ?? 0.68) * 100)}%)</label>
-          <input type="range" id="stOpacity" min="0.20" max="0.95" step="0.01" value="${th.opacity ?? 0.68}">
+          <div class="field">
+            <label>Glass Opacity (${Math.round((th.opacity ?? 0.68) * 100)}%)</label>
+            <input type="range" id="stOpacity" min="0.20" max="0.95" step="0.01" value="${th.opacity ?? 0.68}" style="margin-top:8px;">
+          </div>
         </div>
         <div class="toggle-row">
           <div><strong>macOS Desktop Notifications</strong><div class="hint">Alert on Inbox arrivals, auto-sync pushes, and deploy receipts</div></div>
@@ -2706,7 +3446,7 @@ svg { display: block; flex-shrink: 0; }
         <button class="btn sm ${state.settingsTab === 'folders' ? 'active' : ''}" data-stab="folders">Bridge Folders</button>
         <button class="btn sm ${state.settingsTab === 'targets' ? 'active' : ''}" data-stab="targets">Server Targets (${d.server_targets.length})</button>
         <button class="btn sm ${state.settingsTab === 'automation' ? 'active' : ''}" data-stab="automation">Automation (${d.auto_sync_pipelines.length + d.auto_route_rules.length})</button>
-        <button class="btn sm ${state.settingsTab === 'apps' ? 'active' : ''}" data-stab="apps">Apps &amp; Glass</button>
+        <button class="btn sm ${state.settingsTab === 'apps' ? 'active' : ''}" data-stab="apps">AI Tools &amp; Glass (${(d.ai_tools || []).filter((t) => t.enabled).length})</button>
       </div>
       <div class="modal-body">${bodyHtml}</div>
       <div class="modal-foot">
@@ -2740,10 +3480,15 @@ svg { display: block; flex-shrink: 0; }
           const r = d.auto_route_rules[Number(c.dataset.ridx)];
           c.querySelectorAll('[data-rf]').forEach((el) => { r[el.dataset.rf] = el.value; });
           c.querySelectorAll('[data-rf-bool]').forEach((el) => { r[el.dataset.rfBool] = el.checked; });
+          r.open_claude = false;
         });
       } else {
+        wrap.querySelectorAll('[data-aidx]').forEach((row) => {
+          const t = d.ai_tools[Number(row.dataset.aidx)];
+          row.querySelectorAll('[data-af]').forEach((el) => { t[el.dataset.af] = el.value; });
+          row.querySelectorAll('[data-af-bool]').forEach((el) => { t[el.dataset.afBool] = el.checked; });
+        });
         d.terminal = document.getElementById('stTerminal').value;
-        d.claude_command = document.getElementById('stClaudeCmd').value.trim() || 'claude';
         d.notifications_enabled = document.getElementById('stNotif').checked;
         d.keep_in_menu_bar = document.getElementById('stMenuBar').checked;
         d.launch_at_login = document.getElementById('stLogin').checked;
@@ -2789,13 +3534,61 @@ svg { display: block; flex-shrink: 0; }
       });
       document.getElementById('stAddRule').onclick = () => {
         syncDraft();
-        d.auto_route_rules.push({ id: 'rule-' + Date.now(), name: 'CSV Export Auto-Route', enabled: true, pattern: '*.csv,*.xlsx', source_filter: '', target_project: state.snap.projects[0] || '', target_subfolder: 'data', action: 'move', open_claude: false, notify: true });
+        d.auto_route_rules.push({ id: 'rule-' + Date.now(), name: 'CSV Export Auto-Route', enabled: true, pattern: '*.csv,*.xlsx', source_filter: '', target_project: state.snap.projects[0] || '', target_subfolder: 'data', action: 'move', open_claude: false, launch_ai_tool: '', notify: true });
         renderSettingsModal();
       };
       wrap.querySelectorAll('[data-rm-rule]').forEach((b) => { b.onclick = () => { syncDraft(); d.auto_route_rules.splice(Number(b.dataset.rmRule), 1); renderSettingsModal(); }; });
     } else {
       const op = document.getElementById('stOpacity');
       if (op) op.oninput = () => postIpc({ cmd: 'set_opacity', value: parseFloat(op.value) });
+      document.getElementById('stAddAi').onclick = () => {
+        syncDraft();
+        d.ai_tools = d.ai_tools || [];
+        d.ai_tools.push({ id: 'ai-' + Date.now(), name: 'Custom AI', kind: 'terminal_cli', command: '', enabled: true });
+        renderSettingsModal();
+      };
+      document.getElementById('stDetectAi').onclick = async () => {
+        syncDraft();
+        try {
+          const res = await callIpc('detect_ai_tools');
+          if (res && Array.isArray(res.tools)) {
+            const existingIds = new Set((d.ai_tools || []).map((t) => t.id));
+            // Merge detected presets cleanly without erasing user's custom tools
+            for (const preset of res.tools) {
+              const cur = (d.ai_tools || []).find((x) => x.id === preset.id);
+              if (cur) {
+                if (res.installed && res.installed[preset.id]) cur.enabled = true;
+              } else if (!existingIds.has(preset.id)) {
+                d.ai_tools.push(preset);
+              }
+            }
+            if (res.installed) state.snap.ai_tools_installed = res.installed;
+            const foundN = Object.values(res.installed || {}).filter(Boolean).length;
+            showToast(`Detected ${foundN} installed AI tool(s) on this Mac`, 'ok');
+            renderSettingsModal();
+          }
+        } catch (err) { showToast(err.message, 'error'); }
+      };
+      wrap.querySelectorAll('[data-af-def]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          d.default_ai_tool_id = b.dataset.afDef;
+          const hit = (d.ai_tools || []).find((x) => x.id === b.dataset.afDef);
+          if (hit) hit.enabled = true;
+          renderSettingsModal();
+        };
+      });
+      wrap.querySelectorAll('[data-rm-ai]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          if (d.ai_tools.length <= 1) return;
+          d.ai_tools.splice(Number(b.dataset.rmAi), 1);
+          if (!d.ai_tools.some((x) => x.id === d.default_ai_tool_id)) {
+            d.default_ai_tool_id = d.ai_tools[0].id;
+          }
+          renderSettingsModal();
+        };
+      });
     }
   }
 
@@ -2828,7 +3621,11 @@ svg { display: block; flex-shrink: 0; }
     showToast(`Copied: ${cmd}`);
   };
   document.getElementById('btnTerminal').onclick = () => postIpc({ cmd: 'open_terminal', dir: activeTargetDir() });
-  document.getElementById('btnClaude').onclick = () => postIpc({ cmd: 'open_claude', dir: activeTargetDir() });
+  document.getElementById('btnAiMain').onclick = () => postIpc({ cmd: 'launch_ai_tool', dir: activeTargetDir(), tool_id: null });
+  document.getElementById('btnAiCaret').onclick = (e) => {
+    e.stopPropagation();
+    openAiPopover(document.getElementById('aiToolbarSplit'), { mode: 'dir', dir: activeTargetDir() });
+  };
   document.getElementById('btnReveal').onclick = () => postIpc({ cmd: 'reveal_in_finder', path: activeTargetPath() });
   document.getElementById('btnNewFolder').onclick = promptNewFolder;
   document.getElementById('btnHidden').onclick = () => {
@@ -2849,11 +3646,39 @@ svg { display: block; flex-shrink: 0; }
   document.getElementById('spSyncLR').onclick = () => syncDirection('left', 'right');
   document.getElementById('spStage').onclick = () => promptStageSelected('left');
 
-  // Bottom Dock Tabs & Collapse
+  // Bottom Dock Tabs, Collapse & Smooth Vertical Resizer
   document.querySelectorAll('.dtab').forEach((b) => {
     b.onclick = () => { state.dockTab = b.dataset.dtab; state.dockOpen = true; renderDock(); };
   });
   document.getElementById('btnToggleDock').onclick = () => { state.dockOpen = !state.dockOpen; renderDock(); };
+
+  const dockResizer = document.getElementById('dockResizer');
+  if (dockResizer) {
+    dockResizer.ondblclick = () => {
+      state.dockHeight = state.dockHeight > 300 ? 236 : 380;
+      renderDock();
+    };
+    dockResizer.onmousedown = (e) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = state.dockHeight;
+      const dockEl = document.getElementById('bridgeDock');
+      dockResizer.classList.add('dragging');
+      const onMove = (ev) => {
+        const delta = startY - ev.clientY;
+        const maxH = Math.max(240, window.innerHeight - 260);
+        state.dockHeight = Math.max(150, Math.min(maxH, startH + delta));
+        dockEl.style.height = state.dockHeight + 'px';
+      };
+      const onUp = () => {
+        dockResizer.classList.remove('dragging');
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    };
+  }
 
   // Theme toggles
   document.querySelectorAll('#segSurface button').forEach((b) => {

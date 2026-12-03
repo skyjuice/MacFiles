@@ -3,10 +3,11 @@
 //! receipt tracking, and Kotak bug regressions.
 
 use macfiles::bridge::{
-    apply_cloud_sync_summary, build_windows_deploy_ps1, find_matching_rule, make_outbound_record,
-    route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders,
-    should_watch_file, stage_to_sharepoint, InboxLedger, TransferHistory, BAT_FILENAME,
-    MANIFEST_FILENAME, PS1_FILENAME, RECEIPT_FILENAME, SHA256_FILENAME,
+    apply_cloud_sync_summary, build_windows_deploy_ps1, find_matching_rule,
+    make_inbound_batch_record, make_outbound_record, route_inbox_file, run_auto_sync_pipeline,
+    scan_deploy_receipts, scan_inbound_folders, should_watch_file, stage_to_sharepoint,
+    InboxLedger, TransferHistory, BAT_FILENAME, MANIFEST_FILENAME, PS1_FILENAME, RECEIPT_FILENAME,
+    SHA256_FILENAME,
 };
 use macfiles::fs_service::{
     compare_dirs, compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file,
@@ -16,11 +17,15 @@ use macfiles::macos::cloud_sync::{
     classify_item_status, inspect_path, inspect_transfer_sync, summarize_item_states,
     RawCloudStatus, STALL_THRESHOLD_MS,
 };
-use macfiles::macos::launcher::{build_terminal_script, escape_applescript, shell_command_for};
+use macfiles::macos::launcher::{
+    build_ai_cli_command, build_terminal_script, default_ai_tools, escape_applescript,
+    shell_command_for,
+};
 use macfiles::model::{
-    AppConfig, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy, DeployReceipt,
-    DiffState, MacFilesManifest, OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp,
-    TransferDirection, TransferMethod, TransferMode, TransferRecord, TransferStatus,
+    AiTool, AiToolKind, AppConfig, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy,
+    DeployReceipt, DiffState, MacFilesManifest, OneDriveKind, PackageMode, RouteAction,
+    ServerTarget, TerminalApp, TransferDirection, TransferMethod, TransferMode, TransferRecord,
+    TransferStatus,
 };
 use macfiles::paths::{
     detect_onedrive_in_cloud_storage, glob_match_any, is_subpath, normalize_input_path,
@@ -219,6 +224,7 @@ fn auto_route_rule_matching_and_routing() {
         target_subfolder: "data".into(),
         action: RouteAction::Move,
         open_claude: false,
+        launch_ai_tool: String::new(),
         notify: false,
     }];
 
@@ -645,5 +651,110 @@ fn cloud_sync_classification_aggregation_stall_detection_and_compat() {
     assert_eq!(rec.cloud_sync, CloudSyncState::Synced);
     assert_eq!(rec.cloud_synced_at_ms, Some(created + 17_000));
 }
+
+#[test]
+fn configurable_ai_tools_and_batch_inbox_routing() {
+    // 1. CLI command builder supports both default cd && cmd and explicit {dir} placeholder
+    assert_eq!(
+        build_ai_cli_command("/Users/kimi/My Project", "codex"),
+        "cd '/Users/kimi/My Project' && codex"
+    );
+    assert_eq!(
+        build_ai_cli_command("/Users/kimi/My Project", "opencode {dir}"),
+        "opencode '/Users/kimi/My Project'"
+    );
+
+    // 2. Default AI presets include Antigravity, Claude, Codex, OpenCode, Hermes, and legacy command migration
+    let presets = default_ai_tools("claude --model opus");
+    assert!(presets.iter().any(|t| t.id == "agy" && t.command == "agy"));
+    assert!(presets
+        .iter()
+        .any(|t| t.id == "claude" && t.command == "claude --model opus"));
+    assert!(presets.iter().any(|t| t.id == "codex"));
+    assert!(presets.iter().any(|t| t.id == "opencode"));
+    assert!(presets
+        .iter()
+        .any(|t| t.id == "antigravity-ide" && t.kind == AiToolKind::MacApp));
+
+    // 3. AutoRouteRule backward compatibility: open_claude -> Some("default"), launch_ai_tool overrides
+    let legacy_rule = AutoRouteRule {
+        open_claude: true,
+        launch_ai_tool: String::new(),
+        ..AutoRouteRule::default()
+    };
+    assert_eq!(legacy_rule.effective_ai_tool(), Some("default"));
+
+    let custom_rule = AutoRouteRule {
+        open_claude: true,
+        launch_ai_tool: "codex".into(),
+        ..AutoRouteRule::default()
+    };
+    assert_eq!(custom_rule.effective_ai_tool(), Some("codex"));
+
+    // 4. AppConfig recent_projects deduplication & AI lookup
+    let tmp = TempDir::new().unwrap();
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.ai_tools = vec![
+        AiTool {
+            id: "agy".into(),
+            name: "Antigravity CLI".into(),
+            kind: AiToolKind::TerminalCli,
+            command: "agy".into(),
+            enabled: true,
+        },
+        AiTool {
+            id: "codex".into(),
+            name: "Codex".into(),
+            kind: AiToolKind::TerminalCli,
+            command: "codex".into(),
+            enabled: true,
+        },
+    ];
+    cfg.default_ai_tool_id = "codex".into();
+    assert_eq!(cfg.default_ai_tool().unwrap().id, "codex");
+    assert_eq!(cfg.find_ai_tool("agy").unwrap().id, "agy");
+    assert_eq!(cfg.find_ai_tool("default").unwrap().id, "codex");
+
+    for p in ["A", "B", "C", "D", "E", "F", "G", "B"] {
+        cfg.record_recent_project(p);
+    }
+    assert_eq!(cfg.recent_projects.len(), 6);
+    assert_eq!(cfg.recent_projects[0], "B");
+
+    // 5. Batch inbox routing: empty subfolder targets project root; Copy preserves source & dismisses pending
+    let inbox_dir = tmp.path().join("SharePoint");
+    let projects_root = tmp.path().join("Projects");
+    fs::create_dir_all(&inbox_dir).unwrap();
+    fs::create_dir_all(&projects_root).unwrap();
+    cfg.projects_root = projects_root.to_string_lossy().to_string();
+
+    let f1 = inbox_dir.join("q1.csv");
+    let f2 = inbox_dir.join("q2.csv");
+    fs::write(&f1, "a,b\n1,2\n").unwrap();
+    fs::write(&f2, "c,d\n3,4\n").unwrap();
+
+    let mut ledger = InboxLedger::default();
+    ledger.record_candidate(&f1, &inbox_dir.to_string_lossy(), 8, 100);
+    ledger.record_candidate(&f2, &inbox_dir.to_string_lossy(), 8, 100);
+
+    let r1 = route_inbox_file(&f1, "Analytics", "", RouteAction::Copy, &cfg, &mut ledger).unwrap();
+    let r2 = route_inbox_file(&f2, "Analytics", "", RouteAction::Copy, &cfg, &mut ledger).unwrap();
+    assert!(f1.exists());
+    assert!(projects_root.join("Analytics").join("q1.csv").exists());
+    assert!(projects_root.join("Analytics").join("q2.csv").exists());
+    assert!(ledger.pending.is_empty());
+
+    let rec = make_inbound_batch_record(
+        &[r1, r2],
+        "Analytics",
+        "",
+        &projects_root.join("Analytics").to_string_lossy(),
+        RouteAction::Copy,
+        false,
+    );
+    assert_eq!(rec.title, "Copied 2 files → Analytics");
+    assert_eq!(rec.files.len(), 2);
+}
+
 
 

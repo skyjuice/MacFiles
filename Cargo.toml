@@ -1,6 +1,6 @@
 [package]
 name = "macfiles"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 authors = ["kimi"]
 description = "Native macOS Liquid Glass file explorer & automated SharePoint/OneDrive airtight transfer bridge for MacSuites"
