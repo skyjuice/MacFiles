@@ -32,6 +32,15 @@ fn main() {
         return;
     }
 
+    if let Some(pos) = args.iter().position(|a| a == "--cloud-status") {
+        let Some(target_path) = args.get(pos + 1) else {
+            eprintln!("Usage: macfiles --cloud-status <file-or-folder>");
+            std::process::exit(1);
+        };
+        run_cloud_status(target_path);
+        return;
+    }
+
     if args.iter().any(|a| a == "--scan") {
         run_cli_scan();
         return;
@@ -95,6 +104,15 @@ fn run_probe() {
             &cfg.outbound_folder
         }
     );
+    if !cfg.outbound_folder.is_empty() {
+        let (state, detail) =
+            macfiles::macos::cloud_sync::inspect_path(std::path::Path::new(&cfg.outbound_folder));
+        println!(
+            "  Outbound sync:  {:?}{}",
+            state,
+            detail.map(|d| format!(" ({d})")).unwrap_or_default()
+        );
+    }
     println!("  Inbound dirs:   {}", cfg.inbound_folders.len());
     for d in &cfg.inbound_folders {
         println!("    - {d}");
@@ -106,6 +124,35 @@ fn run_probe() {
     println!("  Server targets:      {}", cfg.server_targets.len());
     println!("  Auto-route rules:    {}", cfg.auto_route_rules.len());
     println!("  Auto-sync pipelines: {}", cfg.auto_sync_pipelines.len());
+}
+
+fn run_cloud_status(target_path: &str) {
+    let p = std::path::Path::new(target_path);
+    let raw = macfiles::macos::cloud_sync::query_raw_cloud_status(p);
+    let (state, detail) = macfiles::macos::cloud_sync::classify_item_status(&raw);
+    println!("Path:           {}", p.display());
+    println!("  State:        {:?}", state);
+    if let Some(d) = detail {
+        println!("  Detail:       {d}");
+    }
+    println!(
+        "  Ubiquitous:   {} | Uploaded: {:?} | Uploading: {} | CloudOnly: {}",
+        raw.is_ubiquitous, raw.is_uploaded, raw.is_uploading, raw.is_cloud_only
+    );
+    if p.is_dir() {
+        let now = macfiles::bridge::now_ms();
+        if let Some(sum) = macfiles::macos::cloud_sync::inspect_transfer_sync(
+            &[target_path.to_string()],
+            target_path,
+            now,
+            now,
+        ) {
+            println!(
+                "  Folder tree:  {:?} ({}/{} synced)",
+                sum.state, sum.synced_count, sum.total_count
+            );
+        }
+    }
 }
 
 fn run_cli_scan() {

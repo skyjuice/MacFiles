@@ -2,9 +2,10 @@
 //! cross-volume & CloudStorage-safe moves/copies with SHA-256 verification, ZIP bundling,
 //! safe Trash removal, and quick file preview.
 
+use crate::macos::cloud_sync;
 use crate::model::{
-    ConflictPolicy, DiffState, DiffSyncResult, DirCompareResult, FileEntry, FilePreview,
-    PaneTransferResult, TransferMode,
+    CloudSyncState, ConflictPolicy, DiffState, DiffSyncResult, DirCompareResult, FileEntry,
+    FilePreview, PaneTransferResult, TransferMode,
 };
 use crate::paths::{sanitize_sharepoint_name, validate_sharepoint_name};
 use sha2::{Digest, Sha256};
@@ -80,6 +81,7 @@ pub fn natural_cmp(a: &str, b: &str) -> Ordering {
 /// List a directory: folders first, then files, both naturally sorted.
 pub fn list_dir(dir: &Path, show_hidden: bool) -> Result<Vec<FileEntry>, String> {
     let read = fs::read_dir(dir).map_err(|e| format!("Cannot open {}: {e}", dir.display()))?;
+    let dir_is_cloud = cloud_sync::is_ubiquitous_path(dir);
     let mut entries = Vec::new();
 
     for item in read.flatten() {
@@ -101,6 +103,11 @@ pub fn list_dir(dir: &Path, show_hidden: bool) -> Result<Vec<FileEntry>, String>
                 .unwrap_or_default()
         };
         let sharepoint_warning = validate_sharepoint_name(&name);
+        let (cloud_sync_state, cloud_detail) = if dir_is_cloud {
+            cloud_sync::inspect_path(&full)
+        } else {
+            (CloudSyncState::None, None)
+        };
         entries.push(FileEntry {
             name,
             path: full.to_string_lossy().to_string(),
@@ -109,6 +116,8 @@ pub fn list_dir(dir: &Path, show_hidden: bool) -> Result<Vec<FileEntry>, String>
             mtime_ms: mtime_ms(&meta),
             ext,
             sharepoint_warning,
+            cloud_sync: cloud_sync_state,
+            cloud_detail,
         });
     }
 

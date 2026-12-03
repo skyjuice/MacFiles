@@ -880,6 +880,21 @@ svg { display: block; flex-shrink: 0; }
 .pill.cyan { background: var(--cyan-bg); border-color: var(--cyan-border); color: var(--cyan-ink); }
 .pill.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-ink); }
 .pill.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
+@keyframes macfilesPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.pill.syncing, .badge-count.syncing, .cloud-badge.syncing { animation: macfilesPulse 1.4s ease-in-out infinite; }
+.cloud-badge {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  flex-shrink: 0; padding: 1px 5px; border-radius: 99px;
+  font: 700 9.5px/1.35 var(--font-mono); letter-spacing: 0.02em;
+  border: 1px solid transparent;
+}
+.cloud-badge.synced { color: var(--ok-ink); background: var(--ok-bg); border-color: var(--ok-border); }
+.cloud-badge.uploading { color: var(--cyan-ink); background: var(--cyan-bg); border-color: var(--cyan-border); }
+.cloud-badge.pending { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-border); }
+.cloud-badge.stalled { color: var(--danger-ink); background: var(--danger-bg); border-color: var(--danger-border); }
+.cloud-badge.cloud-only { color: var(--muted); background: var(--control-bg); border-color: var(--control-border); }
+.cloud-badge.downloading { color: var(--info-ink); background: var(--info-bg); border-color: var(--info-border); }
+.cloud-badge.error { color: var(--danger-ink); background: var(--danger-bg); border-color: var(--danger-border); }
 
 .badge-count {
   min-width: 17px; height: 17px; padding: 0 5px; border-radius: 99px;
@@ -1167,6 +1182,7 @@ svg { display: block; flex-shrink: 0; }
           <button class="dtab active" data-dtab="queue">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
             <span>Transfer Queue &amp; Ledger</span>
+            <span class="badge-count syncing hidden" id="badgeSyncing">0</span>
             <span class="badge-count ok hidden" id="badgeDeployed">0</span>
           </button>
           <button class="dtab" data-dtab="inbox">
@@ -1287,6 +1303,12 @@ svg { display: block; flex-shrink: 0; }
 
   window.__macfilesOnState = (snap) => {
     const first = !state.snap;
+    const prevStates = new Map();
+    if (state.snap && Array.isArray(state.snap.history)) {
+      for (const r of state.snap.history) {
+        prevStates.set(r.id, `${r.cloud_sync || ''}:${r.cloud_synced_count || 0}`);
+      }
+    }
     state.snap = snap;
     applyTheme();
     if (first) {
@@ -1302,6 +1324,23 @@ svg { display: block; flex-shrink: 0; }
       addPaneTab('right', rightStart);
 
       if (!cfg.setup_done) openSettings('folders');
+    } else if (Array.isArray(snap.history)) {
+      // If any outbound cloud transfer changed status (e.g. uploading -> synced), silently refresh matching open pane(s).
+      const changedDirs = new Set();
+      for (const r of snap.history) {
+        const key = `${r.cloud_sync || ''}:${r.cloud_synced_count || 0}`;
+        if (prevStates.has(r.id) && prevStates.get(r.id) !== key && r.dest_dir) {
+          changedDirs.add(r.dest_dir);
+        }
+      }
+      if (changedDirs.size > 0) {
+        for (const pid of ['left', 'right']) {
+          const cur = panePath(pid);
+          if (cur && changedDirs.has(cur)) {
+            loadPaneDir(pid, true);
+          }
+        }
+      }
     }
     renderAll();
   };
@@ -1439,18 +1478,23 @@ svg { display: block; flex-shrink: 0; }
     await loadPaneDir(paneId);
   }
 
-  async function loadPaneDir(paneId) {
+  async function loadPaneDir(paneId, silent = false) {
     const p = state.panes[paneId];
     const path = panePath(paneId);
-    p.loading = true;
-    p.error = null;
-    renderPane(paneId);
+    if (!silent) {
+      p.loading = true;
+      p.error = null;
+      renderPane(paneId);
+    }
     try {
       const hidden = state.snap ? state.snap.config.show_hidden_files : false;
       p.entries = await callIpc('list_dir', { path, show_hidden: hidden });
+      p.error = null;
     } catch (err) {
-      p.entries = [];
-      p.error = err.message;
+      if (!silent) {
+        p.entries = [];
+        p.error = err.message;
+      }
     } finally {
       p.loading = false;
       if (state.compareMode) await runCompare();
@@ -1587,10 +1631,14 @@ svg { display: block; flex-shrink: 0; }
 
     // Bridge Status Card
     const hasOut = Boolean(cfg.outbound_folder);
+    const syncing = s.syncing_count || 0;
+    const liveBadge = syncing > 0
+      ? `<span class="pill cyan syncing">↑ ${syncing} Syncing</span>`
+      : `<span class="pill ${s.pending_count ? 'info' : 'ok'}">${s.pending_count} Inbox</span>`;
     document.getElementById('bridgeStatusCard').innerHTML = `
       <div class="bsc-head">
         <span class="bsc-live"><span class="status-dot ${hasOut ? '' : 'warn'}"></span>${hasOut ? 'Bridge Active' : 'Setup Needed'}</span>
-        <span class="pill ${s.pending_count ? 'info' : 'ok'}">${s.pending_count} Inbox</span>
+        ${liveBadge}
       </div>
       <div class="bsc-meta">Watching <strong>${cfg.inbound_folders.length}</strong> folder(s) · <strong>${s.active_pipelines_count}</strong> auto-sync · <strong>${s.deployed_count}</strong> deployed</div>
       <div class="bsc-actions">
@@ -1762,11 +1810,22 @@ svg { display: block; flex-shrink: 0; }
         const spWarn = r.sharepoint_warning
           ? `<span class="pill warn" title="${esc(r.sharepoint_warning)}">SP!</span>`
           : '';
+        let cloudBadge = '';
+        if (r.cloud_sync && r.cloud_sync !== 'none') {
+          const tip = esc(r.cloud_detail || 'OneDrive / CloudStorage status');
+          if (r.cloud_sync === 'synced') cloudBadge = `<span class="cloud-badge synced" title="${tip}">✓</span>`;
+          else if (r.cloud_sync === 'uploading') cloudBadge = `<span class="cloud-badge uploading syncing" title="${tip}">↑</span>`;
+          else if (r.cloud_sync === 'pending_upload') cloudBadge = `<span class="cloud-badge pending syncing" title="${tip}">⏳</span>`;
+          else if (r.cloud_sync === 'stalled') cloudBadge = `<span class="cloud-badge stalled" title="${tip}">⚠</span>`;
+          else if (r.cloud_sync === 'cloud_only') cloudBadge = `<span class="cloud-badge cloud-only" title="${tip}">☁</span>`;
+          else if (r.cloud_sync === 'downloading') cloudBadge = `<span class="cloud-badge downloading syncing" title="${tip}">↓</span>`;
+          else if (r.cloud_sync === 'error') cloudBadge = `<span class="cloud-badge error" title="${tip}">!</span>`;
+        }
         return `<div class="file-row ${sel} ${diffCls}" draggable="true" data-idx="${i}" data-path="${esc(r.path)}" data-isdir="${r.is_dir ? '1' : '0'}" title="${esc(r.path)}">
           <div class="fname-cell">
             ${fileSvg(r.ext, r.is_dir)}
             <span class="fname-txt">${esc(r.name)}</span>
-            ${diffPill}${spWarn}
+            ${cloudBadge}${diffPill}${spWarn}
           </div>
           <span class="fmeta">${formatDate(r.mtime_ms)}</span>
           <span class="fsize">${formatSize(r.size, r.is_dir)}</span>
@@ -2029,6 +2088,13 @@ svg { display: block; flex-shrink: 0; }
     bIn.textContent = String(s.pending_count);
     bIn.classList.toggle('hidden', s.pending_count === 0);
 
+    const bSync = document.getElementById('badgeSyncing');
+    if (bSync) {
+      const sc = s.syncing_count || 0;
+      bSync.textContent = `↑ ${sc}`;
+      bSync.classList.toggle('hidden', sc === 0);
+    }
+
     const bDep = document.getElementById('badgeDeployed');
     bDep.textContent = String(s.deployed_count);
     bDep.classList.toggle('hidden', s.deployed_count === 0);
@@ -2045,9 +2111,11 @@ svg { display: block; flex-shrink: 0; }
 
     if (state.dockTab === 'queue') {
       acts.innerHTML = `
+        <button class="btn sm" id="dkRefreshSync" title="Re-check real OneDrive / FileProvider upload status">Refresh Sync</button>
         <button class="btn sm" id="dkCheckReceipts">Check Windows Receipts</button>
         <button class="btn sm ghost" id="dkClearHist">Clear</button>
       `;
+      document.getElementById('dkRefreshSync').onclick = () => postIpc({ cmd: 'refresh_cloud_sync' });
       document.getElementById('dkCheckReceipts').onclick = () => postIpc({ cmd: 'scan_receipts_now' });
       document.getElementById('dkClearHist').onclick = () => postIpc({ cmd: 'clear_history' });
 
@@ -2060,10 +2128,36 @@ svg { display: block; flex-shrink: 0; }
             ${s.history.map((rec) => {
               const dir = rec.direction === 'inbound' ? '<span class="pill info">IN</span>' : '<span class="pill cyan">OUT</span>';
               const auto = rec.auto_triggered ? ' <span class="pill warn">AUTO</span>' : '';
+              const syncedN = rec.cloud_synced_count || 0;
+              const totalN = rec.cloud_total_count || 0;
+              const prog = totalN > 1 ? ` ${syncedN}/${totalN}` : '';
               let st = '<span class="pill info">STAGED</span>';
-              if (rec.status === 'deployed_to_server') st = `<span class="pill ok" title="Confirmed by ${esc(rec.receipt_host || 'Windows')}">DEPLOYED ✓</span>`;
-              else if (rec.status === 'routed') st = '<span class="pill ok">DONE</span>';
-              else if (rec.status === 'failed') st = '<span class="pill danger">FAILED</span>';
+              if (rec.status === 'deployed_to_server') {
+                st = `<span class="pill ok" title="Confirmed by ${esc(rec.receipt_host || 'Windows')}">DEPLOYED ✓</span>`;
+              } else if (rec.status === 'routed') {
+                st = '<span class="pill ok">DONE</span>';
+              } else if (rec.status === 'failed') {
+                st = `<span class="pill danger" title="${esc(rec.error || 'Transfer failed')}">FAILED</span>`;
+              } else if (rec.cloud_sync === 'synced') {
+                const when = rec.cloud_synced_at_ms ? ` · confirmed ${formatDate(rec.cloud_synced_at_ms)}` : '';
+                const tip = `Confirmed uploaded to OneDrive / SharePoint${totalN > 0 ? ` (${syncedN}/${totalN} file${totalN === 1 ? '' : 's'})` : ''}${when}`;
+                st = `<span class="pill ok" title="${esc(tip)}">SYNCED ✓${prog}</span>`;
+              } else if (rec.cloud_sync === 'uploading') {
+                const tip = `OneDrive is actively uploading to cloud${totalN > 0 ? ` (${syncedN}/${totalN} done)` : ''}`;
+                st = `<span class="pill cyan syncing" title="${esc(tip)}">UPLOADING${prog}…</span>`;
+              } else if (rec.cloud_sync === 'pending_upload') {
+                const tip = `Copied locally into OneDrive folder — waiting for OneDrive to upload${totalN > 0 ? ` (${syncedN}/${totalN} uploaded)` : ''}`;
+                st = `<span class="pill warn syncing" title="${esc(tip)}">PENDING SYNC${prog}</span>`;
+              } else if (rec.cloud_sync === 'stalled') {
+                const tip = rec.cloud_error || 'Still pending OneDrive upload — check OneDrive in the menu bar';
+                st = `<span class="pill danger" title="${esc(tip)}">SYNC STALLED ⚠${prog}</span>`;
+              } else if (rec.cloud_sync === 'error') {
+                const tip = rec.cloud_error || 'OneDrive reported a sync error';
+                st = `<span class="pill danger" title="${esc(tip)}">SYNC ERROR ⚠</span>`;
+              } else if (rec.cloud_sync === 'local_only') {
+                const tip = rec.cloud_error || 'Destination folder is not synced by OneDrive / macOS FileProvider';
+                st = `<span class="pill warn" title="${esc(tip)}">LOCAL ONLY ⚠</span>`;
+              }
               return `<tr>
                 <td>${dir}${auto}</td>
                 <td><strong style="color:var(--ink-strong);">${esc(rec.title)}</strong> <span class="mono" style="font-size:10px;color:var(--muted-soft);">${esc(rec.id)}</span></td>

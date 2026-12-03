@@ -914,12 +914,18 @@ pub fn make_inbound_record(
         receipt_note: None,
         error: None,
         auto_triggered,
+        cloud_sync: crate::model::CloudSyncState::None,
+        cloud_synced_count: 0,
+        cloud_total_count: 0,
+        cloud_synced_at_ms: None,
+        cloud_error: None,
     }
 }
 
 pub fn make_outbound_record(res: &StageResult, auto_triggered: bool) -> TransferRecord {
     let count = res.staged_files.len();
-    TransferRecord {
+    let created_at_ms = now_ms();
+    let mut rec = TransferRecord {
         id: res.transfer_id.clone(),
         direction: TransferDirection::Outbound,
         title: format!(
@@ -937,11 +943,67 @@ pub fn make_outbound_record(res: &StageResult, auto_triggered: bool) -> Transfer
             "Raw copy".to_string()
         },
         status: TransferStatus::Staged,
-        created_at_ms: now_ms(),
+        created_at_ms,
         deployed_at_ms: None,
         receipt_host: None,
         receipt_note: None,
         error: None,
         auto_triggered,
+        cloud_sync: crate::model::CloudSyncState::None,
+        cloud_synced_count: 0,
+        cloud_total_count: 0,
+        cloud_synced_at_ms: None,
+        cloud_error: None,
+    };
+    let sum = crate::macos::cloud_sync::inspect_transfer_sync(
+        &rec.files,
+        &rec.dest_dir,
+        rec.created_at_ms,
+        created_at_ms,
+    );
+    apply_cloud_sync_summary(&mut rec, sum, created_at_ms);
+    rec
+}
+
+/// Apply a freshly inspected `TransferCloudSummary` to a `TransferRecord`.
+/// Returns `(changed, just_synced)`.
+pub fn apply_cloud_sync_summary(
+    rec: &mut TransferRecord,
+    summary: Option<crate::macos::cloud_sync::TransferCloudSummary>,
+    now: u64,
+) -> (bool, bool) {
+    if rec.direction != TransferDirection::Outbound || rec.status != TransferStatus::Staged {
+        return (false, false);
     }
+    let Some(sum) = summary else {
+        return (false, false);
+    };
+
+    let prev_state = rec.cloud_sync;
+    let changed = rec.cloud_sync != sum.state
+        || rec.cloud_synced_count != sum.synced_count
+        || rec.cloud_total_count != sum.total_count
+        || rec.cloud_error != sum.error;
+
+    if !changed {
+        return (false, false);
+    }
+
+    rec.cloud_sync = sum.state;
+    rec.cloud_synced_count = sum.synced_count;
+    rec.cloud_total_count = sum.total_count;
+    rec.cloud_error = sum.error;
+
+    let just_synced =
+        prev_state.is_in_flight() && rec.cloud_sync == crate::model::CloudSyncState::Synced;
+
+    if rec.cloud_sync == crate::model::CloudSyncState::Synced {
+        if rec.cloud_synced_at_ms.is_none() {
+            rec.cloud_synced_at_ms = Some(now);
+        }
+    } else {
+        rec.cloud_synced_at_ms = None;
+    }
+
+    (true, just_synced)
 }

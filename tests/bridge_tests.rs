@@ -3,20 +3,24 @@
 //! receipt tracking, and Kotak bug regressions.
 
 use macfiles::bridge::{
-    build_windows_deploy_ps1, find_matching_rule, make_outbound_record, route_inbox_file,
-    run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders, should_watch_file,
-    stage_to_sharepoint, InboxLedger, TransferHistory, BAT_FILENAME, MANIFEST_FILENAME,
-    PS1_FILENAME, RECEIPT_FILENAME, SHA256_FILENAME,
+    apply_cloud_sync_summary, build_windows_deploy_ps1, find_matching_rule, make_outbound_record,
+    route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders,
+    should_watch_file, stage_to_sharepoint, InboxLedger, TransferHistory, BAT_FILENAME,
+    MANIFEST_FILENAME, PS1_FILENAME, RECEIPT_FILENAME, SHA256_FILENAME,
 };
 use macfiles::fs_service::{
     compare_dirs, compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file,
     rename_entry, sync_diff_direction, transfer_entries, unique_path,
 };
+use macfiles::macos::cloud_sync::{
+    classify_item_status, inspect_path, inspect_transfer_sync, summarize_item_states,
+    RawCloudStatus, STALL_THRESHOLD_MS,
+};
 use macfiles::macos::launcher::{build_terminal_script, escape_applescript, shell_command_for};
 use macfiles::model::{
-    AppConfig, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DeployReceipt, DiffState,
-    MacFilesManifest, OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp,
-    TransferMethod, TransferMode, TransferStatus,
+    AppConfig, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy, DeployReceipt,
+    DiffState, MacFilesManifest, OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp,
+    TransferDirection, TransferMethod, TransferMode, TransferRecord, TransferStatus,
 };
 use macfiles::paths::{
     detect_onedrive_in_cloud_storage, glob_match_any, is_subpath, normalize_input_path,
@@ -519,4 +523,127 @@ fn dual_pane_compare_transfer_and_smart_diff_sync() {
     assert!(left.join("only_right.csv").exists());
     assert!(!right.join("only_right.csv").exists());
 }
+
+#[test]
+fn cloud_sync_classification_aggregation_stall_detection_and_compat() {
+    // Single-item classification
+    let local = RawCloudStatus::default();
+    assert_eq!(classify_item_status(&local).0, CloudSyncState::None);
+
+    let synced = RawCloudStatus {
+        is_ubiquitous: true,
+        is_uploaded: Some(true),
+        ..Default::default()
+    };
+    assert_eq!(classify_item_status(&synced).0, CloudSyncState::Synced);
+
+    let uploading = RawCloudStatus {
+        is_ubiquitous: true,
+        is_uploaded: Some(false),
+        is_uploading: true,
+        ..Default::default()
+    };
+    assert_eq!(classify_item_status(&uploading).0, CloudSyncState::Uploading);
+
+    let pending = RawCloudStatus {
+        is_ubiquitous: true,
+        is_uploaded: Some(false),
+        ..Default::default()
+    };
+    assert_eq!(classify_item_status(&pending).0, CloudSyncState::PendingUpload);
+
+    let cloud_only = RawCloudStatus {
+        is_ubiquitous: true,
+        is_uploaded: Some(true),
+        is_cloud_only: true,
+        ..Default::default()
+    };
+    assert_eq!(classify_item_status(&cloud_only).0, CloudSyncState::CloudOnly);
+
+    let err_item = RawCloudStatus {
+        is_ubiquitous: true,
+        upload_error: Some("Quota exceeded".to_string()),
+        ..Default::default()
+    };
+    assert_eq!(classify_item_status(&err_item).0, CloudSyncState::Error);
+
+    // Multi-file transfer aggregation
+    let created = 1_000_000u64;
+    let sum_uploading = summarize_item_states(&[synced.clone(), uploading.clone()], created, created + 5_000);
+    assert_eq!(sum_uploading.state, CloudSyncState::Uploading);
+    assert_eq!(sum_uploading.synced_count, 1);
+    assert_eq!(sum_uploading.total_count, 2);
+
+    let sum_pending = summarize_item_states(&[synced.clone(), pending.clone()], created, created + 10_000);
+    assert_eq!(sum_pending.state, CloudSyncState::PendingUpload);
+    assert_eq!(sum_pending.synced_count, 1);
+    assert_eq!(sum_pending.total_count, 2);
+
+    let sum_stalled = summarize_item_states(
+        &[synced.clone(), pending.clone()],
+        created,
+        created + STALL_THRESHOLD_MS + 1,
+    );
+    assert_eq!(sum_stalled.state, CloudSyncState::Stalled);
+    assert!(sum_stalled.error.is_some());
+
+    let sum_done = summarize_item_states(&[synced.clone(), synced.clone()], created, created + 7_000);
+    assert_eq!(sum_done.state, CloudSyncState::Synced);
+    assert_eq!(sum_done.synced_count, 2);
+    assert_eq!(sum_done.total_count, 2);
+
+    let sum_local = summarize_item_states(&[local.clone()], created, created + 2_000);
+    assert_eq!(sum_local.state, CloudSyncState::LocalOnly);
+
+    let sum_err = summarize_item_states(&[synced.clone(), err_item], created, created + 2_000);
+    assert_eq!(sum_err.state, CloudSyncState::Error);
+    assert_eq!(sum_err.error.as_deref(), Some("Quota exceeded"));
+
+    // Real filesystem inspection on non-cloud temp file stays safe & returns None / LocalOnly
+    let tmp = TempDir::new().unwrap();
+    let f = tmp.path().join("sample.sql");
+    fs::write(&f, "SELECT 1;\n").unwrap();
+    assert_eq!(inspect_path(&f).0, CloudSyncState::None);
+    let tr_sum = inspect_transfer_sync(
+        &[f.to_string_lossy().to_string()],
+        &tmp.path().to_string_lossy(),
+        created,
+        created + 1_000,
+    )
+    .unwrap();
+    assert_eq!(tr_sum.state, CloudSyncState::LocalOnly);
+
+    // Backward-compatible history.json deserialization (legacy record without cloud_sync fields)
+    let legacy_json = r#"{
+        "id": "MF-20261203-141633-169",
+        "direction": "outbound",
+        "title": "Copied 1 item → 00 - BAU",
+        "files": [],
+        "dest_dir": "/tmp",
+        "target_name": "00 - BAU",
+        "sha256_summary": "SharePoint-safe copy",
+        "status": "staged",
+        "created_at_ms": 1000000,
+        "deployed_at_ms": null,
+        "receipt_host": null,
+        "receipt_note": null,
+        "error": null,
+        "auto_triggered": false
+    }"#;
+    let mut rec: TransferRecord = serde_json::from_str(legacy_json).unwrap();
+    assert_eq!(rec.direction, TransferDirection::Outbound);
+    assert_eq!(rec.cloud_sync, CloudSyncState::None);
+
+    // Applying summary transitions PendingUpload -> Synced and reports just_synced = true
+    let (changed1, just1) = apply_cloud_sync_summary(&mut rec, Some(sum_pending), created + 10_000);
+    assert!(changed1 && !just1);
+    assert_eq!(rec.cloud_sync, CloudSyncState::PendingUpload);
+    assert!(rec.cloud_synced_at_ms.is_none());
+
+    let (changed2, just2) = apply_cloud_sync_summary(&mut rec, Some(sum_done), created + 17_000);
+    assert!(changed2 && just2);
+    assert_eq!(rec.cloud_sync, CloudSyncState::Synced);
+    assert_eq!(rec.cloud_synced_at_ms, Some(created + 17_000));
+}
+
 

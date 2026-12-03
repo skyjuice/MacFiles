@@ -98,6 +98,15 @@ pub fn run(start_hidden: bool, socket_path: PathBuf) -> Result<(), String> {
         let _ = poll_proxy.send_event(UserEvent::PeriodicReceiptCheck);
     });
 
+    // Fast 2s live upload monitor: only hits macOS FileProvider when outbound transfers are in flight.
+    let cloud_ctrl = Arc::clone(&controller);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        if cloud_ctrl.has_in_flight_cloud_sync() {
+            cloud_ctrl.refresh_cloud_sync(false, false);
+        }
+    });
+
     let window_visible = Arc::new(AtomicBool::new(!start_hidden));
     let ctrl_loop = Arc::clone(&controller);
     let visible_loop = Arc::clone(&window_visible);
@@ -135,10 +144,18 @@ pub fn run(start_hidden: bool, socket_path: PathBuf) -> Result<(), String> {
                 visible_loop.store(true, Ordering::Relaxed);
                 ctrl_loop.scan_inbox_and_auto_route(false);
                 ctrl_loop.scan_receipts(false);
+                let c = Arc::clone(&ctrl_loop);
+                std::thread::spawn(move || {
+                    c.refresh_cloud_sync(true, false);
+                });
             }
             Event::UserEvent(UserEvent::PeriodicReceiptCheck) => {
                 ctrl_loop.scan_inbox_and_auto_route(false);
                 ctrl_loop.scan_receipts(false);
+                let c = Arc::clone(&ctrl_loop);
+                std::thread::spawn(move || {
+                    c.refresh_cloud_sync(true, false);
+                });
             }
             Event::UserEvent(UserEvent::PushState(toast)) => {
                 let snap = ctrl_loop.snapshot();
@@ -237,6 +254,10 @@ fn handle_command(
         UiCommand::RefreshAll => {
             ctrl.scan_inbox_and_auto_route(false);
             ctrl.scan_receipts(false);
+            let c = Arc::clone(ctrl);
+            std::thread::spawn(move || {
+                c.refresh_cloud_sync(true, false);
+            });
             let snap = ctrl.snapshot();
             push_state(webview, &snap);
         }
@@ -245,11 +266,15 @@ fn handle_command(
             path,
             show_hidden,
         } => {
-            let payload = match ctrl.list_directory(&path, show_hidden) {
-                Ok(entries) => json!({ "ok": true, "data": entries }),
-                Err(e) => json!({ "ok": false, "error": e }),
-            };
-            send_reply(proxy, req_id, payload);
+            let c = Arc::clone(ctrl);
+            let p = proxy.clone();
+            std::thread::spawn(move || {
+                let payload = match c.list_directory(&path, show_hidden) {
+                    Ok(entries) => json!({ "ok": true, "data": entries }),
+                    Err(e) => json!({ "ok": false, "error": e }),
+                };
+                send_reply(&p, req_id, payload);
+            });
         }
         UiCommand::ResolvePath { req_id, input } => {
             let payload = match ctrl.resolve_user_path(&input) {
@@ -484,6 +509,16 @@ fn handle_command(
         UiCommand::ToggleRule { rule_id, enabled } => ctrl.toggle_rule(&rule_id, enabled),
         UiCommand::ScanReceiptsNow => {
             ctrl.scan_receipts(true);
+            let c = Arc::clone(ctrl);
+            std::thread::spawn(move || {
+                c.refresh_cloud_sync(true, false);
+            });
+        }
+        UiCommand::RefreshCloudSync => {
+            let c = Arc::clone(ctrl);
+            std::thread::spawn(move || {
+                c.refresh_cloud_sync(true, true);
+            });
         }
         UiCommand::ClearHistory => ctrl.clear_history(),
         UiCommand::SaveSettings { patch } => ctrl.save_settings(patch),
@@ -560,7 +595,13 @@ fn build_menu_bar_tray(proxy: &EventLoopProxy<UserEvent>) -> TrayHandles {
 }
 
 fn sync_tray(handles: &TrayHandles, snap: &UiSnapshot) {
-    let status = if snap.pending_count > 0 {
+    let status = if snap.syncing_count > 0 {
+        format!(
+            "MacFiles · Uploading {} transfer{} to OneDrive…",
+            snap.syncing_count,
+            if snap.syncing_count == 1 { "" } else { "s" }
+        )
+    } else if snap.pending_count > 0 {
         format!(
             "MacFiles · {} pending in Inbox · {} pipelines",
             snap.pending_count, snap.active_pipelines_count

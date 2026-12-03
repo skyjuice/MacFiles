@@ -3,20 +3,21 @@
 //! Windows Deploy Receipts, and File Explorer actions.
 
 use crate::bridge::{
-    find_matching_rule, make_inbound_record, make_outbound_record, make_transfer_id, now_ms,
-    route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders,
-    stage_to_sharepoint, InboxLedger, TransferHistory,
+    apply_cloud_sync_summary, find_matching_rule, make_inbound_record, make_outbound_record,
+    make_transfer_id, now_ms, route_inbox_file, run_auto_sync_pipeline, scan_deploy_receipts,
+    scan_inbound_folders, stage_to_sharepoint, InboxLedger, TransferHistory,
 };
 use crate::fs_service::{
     compare_dirs, compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file,
     rename_entry, sync_diff_direction, transfer_entries,
 };
-use crate::macos::{autostart, launcher};
+use crate::macos::{autostart, cloud_sync, launcher};
 use crate::model::{
-    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DiffSyncResult,
-    DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary, PackageMode,
-    PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget, StageResult,
-    SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord, TransferStatus,
+    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy,
+    DiffSyncResult, DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary,
+    PackageMode, PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget,
+    StageResult, SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord,
+    TransferStatus,
 };
 use crate::paths::{detect_onedrive_libraries, display_name, is_subpath, normalize_input_path};
 use crate::storage::JsonStore;
@@ -37,6 +38,7 @@ pub struct UiSnapshot {
     pub history: Vec<TransferRecord>,
     pub pending_count: usize,
     pub deployed_count: usize,
+    pub syncing_count: usize,
     pub active_rules_count: usize,
     pub active_pipelines_count: usize,
 }
@@ -154,6 +156,7 @@ pub enum UiCommand {
         enabled: bool,
     },
     ScanReceiptsNow,
+    RefreshCloudSync,
     ClearHistory,
     SaveSettings {
         patch: SettingsPatch,
@@ -247,6 +250,18 @@ impl AppController {
         // Initial startup scan (catches files synced while MacFiles was closed!)
         scan_inbound_folders(&config, &mut ledger);
         scan_deploy_receipts(&config.outbound_folder, &mut history);
+        let startup_now = now_ms();
+        for rec in history.records.iter_mut().take(30) {
+            if rec.direction == TransferDirection::Outbound && rec.status == TransferStatus::Staged {
+                let sum = cloud_sync::inspect_transfer_sync(
+                    &rec.files,
+                    &rec.dest_dir,
+                    rec.created_at_ms,
+                    startup_now,
+                );
+                apply_cloud_sync_summary(rec, sum, startup_now);
+            }
+        }
         let _ = ledger_store.save(&ledger);
         let _ = history_store.save(&history);
 
@@ -304,6 +319,16 @@ impl AppController {
             .iter()
             .filter(|r| r.status == crate::model::TransferStatus::DeployedToServer)
             .count();
+        let syncing_count = guard
+            .history
+            .records
+            .iter()
+            .filter(|r| {
+                r.direction == TransferDirection::Outbound
+                    && r.status == TransferStatus::Staged
+                    && r.cloud_sync.is_in_flight()
+            })
+            .count();
         let active_rules_count = guard
             .config
             .auto_route_rules
@@ -327,6 +352,7 @@ impl AppController {
             history: guard.history.records.clone(),
             pending_count,
             deployed_count,
+            syncing_count,
             active_rules_count,
             active_pipelines_count,
         }
@@ -494,6 +520,151 @@ impl AppController {
             }));
         }
         receipts.len()
+    }
+
+    pub fn has_in_flight_cloud_sync(&self) -> bool {
+        let Ok(guard) = self.state.lock() else {
+            return false;
+        };
+        let now = now_ms();
+        guard.history.records.iter().take(30).any(|r| {
+            r.direction == TransferDirection::Outbound
+                && r.status == TransferStatus::Staged
+                && (r.cloud_sync.is_in_flight()
+                    || (r.cloud_sync == CloudSyncState::None
+                        && now.saturating_sub(r.created_at_ms) < 300_000))
+        })
+    }
+
+    /// Re-checks live macOS FileProvider / OneDrive upload status for outbound transfers.
+    /// Runs `NSURL` FileProvider queries outside the mutex so UI interactions never block.
+    pub fn refresh_cloud_sync(&self, check_all: bool, manual: bool) -> bool {
+        let now = now_ms();
+        let candidates: Vec<(String, Vec<String>, String, u64)> = {
+            let Ok(guard) = self.state.lock() else {
+                return false;
+            };
+            guard
+                .history
+                .records
+                .iter()
+                .take(30)
+                .filter(|r| {
+                    if r.direction != TransferDirection::Outbound
+                        || r.status != TransferStatus::Staged
+                    {
+                        return false;
+                    }
+                    if check_all {
+                        true
+                    } else {
+                        r.cloud_sync.is_in_flight()
+                            || (r.cloud_sync == CloudSyncState::None
+                                && now.saturating_sub(r.created_at_ms) < 300_000)
+                    }
+                })
+                .map(|r| {
+                    (
+                        r.id.clone(),
+                        r.files.clone(),
+                        r.dest_dir.clone(),
+                        r.created_at_ms,
+                    )
+                })
+                .collect()
+        };
+
+        if candidates.is_empty() {
+            if manual {
+                self.emit(Some(ToastNotice {
+                    kind: "info".to_string(),
+                    text: "Cloud sync status is up to date".to_string(),
+                }));
+            }
+            return false;
+        }
+
+        let inspected: Vec<(String, Option<cloud_sync::TransferCloudSummary>)> = candidates
+            .into_iter()
+            .map(|(id, files, dest_dir, created_at_ms)| {
+                let sum = cloud_sync::inspect_transfer_sync(&files, &dest_dir, created_at_ms, now);
+                (id, sum)
+            })
+            .collect();
+
+        let (any_changed, newly_synced, still_in_flight, stalled_count) = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let mut changed = false;
+            let mut synced_titles = Vec::new();
+            for (id, sum) in inspected {
+                if let Some(rec) = guard.history.records.iter_mut().find(|r| r.id == id) {
+                    let (c, just_synced) = apply_cloud_sync_summary(rec, sum, now);
+                    if c {
+                        changed = true;
+                    }
+                    if just_synced {
+                        synced_titles.push(rec.title.clone());
+                    }
+                }
+            }
+            if changed {
+                let _ = guard.history_store.save(&guard.history);
+            }
+            let in_flight = guard
+                .history
+                .records
+                .iter()
+                .filter(|r| {
+                    r.direction == TransferDirection::Outbound
+                        && r.status == TransferStatus::Staged
+                        && r.cloud_sync.is_in_flight()
+                })
+                .count();
+            let stalled = guard
+                .history
+                .records
+                .iter()
+                .filter(|r| {
+                    r.direction == TransferDirection::Outbound
+                        && r.status == TransferStatus::Staged
+                        && r.cloud_sync == CloudSyncState::Stalled
+                })
+                .count();
+            (changed, synced_titles, in_flight, stalled)
+        };
+
+        if !newly_synced.is_empty() {
+            let text = if newly_synced.len() == 1 {
+                format!("OneDrive synced ✓ · {}", newly_synced[0])
+            } else {
+                format!(
+                    "OneDrive synced ✓ · {} transfers confirmed in cloud",
+                    newly_synced.len()
+                )
+            };
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text,
+            }));
+        } else if any_changed {
+            self.emit(None);
+        } else if manual {
+            let text = if stalled_count > 0 {
+                format!(
+                    "{stalled_count} transfer(s) appear stalled — check OneDrive in the menu bar"
+                )
+            } else if still_in_flight > 0 {
+                format!("{still_in_flight} transfer(s) still uploading to OneDrive…")
+            } else {
+                "All cloud transfers synced ✓".to_string()
+            };
+            self.emit(Some(ToastNotice {
+                kind: if stalled_count > 0 { "info" } else { "ok" }.to_string(),
+                text,
+            }));
+        }
+
+        any_changed
     }
 
     pub fn run_pipeline(&self, pipeline_id: &str, auto_triggered: bool) {
@@ -734,7 +905,8 @@ impl AppController {
                 "Copied"
             };
             let dest_label = display_name(dest_dir);
-            let rec = TransferRecord {
+            let created_at_ms = now_ms();
+            let mut rec = TransferRecord {
                 id: make_transfer_id(),
                 direction: if is_cloud {
                     TransferDirection::Outbound
@@ -761,13 +933,27 @@ impl AppController {
                 } else {
                     TransferStatus::Routed
                 },
-                created_at_ms: now_ms(),
+                created_at_ms,
                 deployed_at_ms: None,
                 receipt_host: None,
                 receipt_note: None,
                 error: None,
                 auto_triggered: false,
+                cloud_sync: CloudSyncState::None,
+                cloud_synced_count: 0,
+                cloud_total_count: 0,
+                cloud_synced_at_ms: None,
+                cloud_error: None,
             };
+            if is_cloud {
+                let sum = cloud_sync::inspect_transfer_sync(
+                    &rec.files,
+                    &rec.dest_dir,
+                    created_at_ms,
+                    created_at_ms,
+                );
+                apply_cloud_sync_summary(&mut rec, sum, created_at_ms);
+            }
             guard.history.push(rec);
             let _ = guard.history_store.save(&guard.history);
             r
@@ -805,7 +991,8 @@ impl AppController {
             let r = sync_diff_direction(Path::new(src_dir), dest_path, show_hidden, sanitize)?;
             if !r.copied.is_empty() {
                 let dest_label = display_name(dest_dir);
-                let rec = TransferRecord {
+                let created_at_ms = now_ms();
+                let mut rec = TransferRecord {
                     id: make_transfer_id(),
                     direction: if is_cloud {
                         TransferDirection::Outbound
@@ -826,13 +1013,27 @@ impl AppController {
                     } else {
                         TransferStatus::Routed
                     },
-                    created_at_ms: now_ms(),
+                    created_at_ms,
                     deployed_at_ms: None,
                     receipt_host: None,
                     receipt_note: None,
                     error: None,
                     auto_triggered: false,
+                    cloud_sync: CloudSyncState::None,
+                    cloud_synced_count: 0,
+                    cloud_total_count: 0,
+                    cloud_synced_at_ms: None,
+                    cloud_error: None,
                 };
+                if is_cloud {
+                    let sum = cloud_sync::inspect_transfer_sync(
+                        &rec.files,
+                        &rec.dest_dir,
+                        created_at_ms,
+                        created_at_ms,
+                    );
+                    apply_cloud_sync_summary(&mut rec, sum, created_at_ms);
+                }
                 guard.history.push(rec);
                 let _ = guard.history_store.save(&guard.history);
             }

@@ -3,6 +3,7 @@
 //! Single-instance Unix socket, and macOS Terminal/Finder/Folder-Picker/Notification launchers.
 
 pub mod autostart;
+pub mod cloud_sync;
 pub mod launcher;
 pub mod single_instance;
 pub mod tray;

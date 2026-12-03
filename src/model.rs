@@ -289,6 +289,27 @@ impl AppConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudSyncState {
+    #[default]
+    None,
+    Synced,
+    Uploading,
+    PendingUpload,
+    Stalled,
+    CloudOnly,
+    Downloading,
+    Error,
+    LocalOnly,
+}
+
+impl CloudSyncState {
+    pub fn is_in_flight(self) -> bool {
+        matches!(self, Self::Uploading | Self::PendingUpload | Self::Stalled)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileEntry {
     pub name: String,
@@ -298,6 +319,10 @@ pub struct FileEntry {
     pub mtime_ms: u64,
     pub ext: String,
     pub sharepoint_warning: Option<String>,
+    #[serde(default)]
+    pub cloud_sync: CloudSyncState,
+    #[serde(default)]
+    pub cloud_detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -382,6 +407,16 @@ pub struct TransferRecord {
     pub receipt_note: Option<String>,
     pub error: Option<String>,
     pub auto_triggered: bool,
+    #[serde(default)]
+    pub cloud_sync: CloudSyncState,
+    #[serde(default)]
+    pub cloud_synced_count: usize,
+    #[serde(default)]
+    pub cloud_total_count: usize,
+    #[serde(default)]
+    pub cloud_synced_at_ms: Option<u64>,
+    #[serde(default)]
+    pub cloud_error: Option<String>,
 }
 
 /// Written into SharePoint staging folders so Windows can verify SHA-256 checksums before pushing to server.
