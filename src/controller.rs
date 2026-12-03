@@ -1,0 +1,1038 @@
+//! Thread-safe MacFiles Application Controller coordinating Config, Inbox Ledger,
+//! Transfer History, OneDrive detection, Auto-Route rules, Auto-Sync pipelines,
+//! Windows Deploy Receipts, and File Explorer actions.
+
+use crate::bridge::{
+    find_matching_rule, make_inbound_record, make_outbound_record, now_ms, route_inbox_file,
+    run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders, stage_to_sharepoint,
+    InboxLedger, TransferHistory,
+};
+use crate::fs_service::{
+    compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file, rename_entry,
+};
+use crate::macos::{autostart, launcher};
+use crate::model::{
+    AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, FileEntry,
+    FilePreview, InboxItem, OneDriveLibrary, PackageMode, QuickPlace, RouteAction, RouteResult,
+    ServerTarget, StageResult, SurfaceStyle, TerminalApp, TransferRecord,
+};
+use crate::paths::{detect_onedrive_libraries, normalize_input_path};
+use crate::storage::JsonStore;
+use crate::watcher::{BridgeWatcher, WatchSignal};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UiSnapshot {
+    pub home: String,
+    pub config: AppConfig,
+    pub quick_places: Vec<QuickPlace>,
+    pub libraries: Vec<OneDriveLibrary>,
+    pub projects: Vec<String>,
+    pub inbox: Vec<InboxItem>,
+    pub history: Vec<TransferRecord>,
+    pub pending_count: usize,
+    pub deployed_count: usize,
+    pub active_rules_count: usize,
+    pub active_pipelines_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ToastNotice {
+    pub kind: String,
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum UiCommand {
+    Ready,
+    WindowDrag,
+    RefreshAll,
+    ListDir {
+        req_id: String,
+        path: String,
+        show_hidden: Option<bool>,
+    },
+    ResolvePath {
+        req_id: String,
+        input: String,
+    },
+    PreviewFile {
+        req_id: String,
+        path: String,
+    },
+    ComputeSha256 {
+        req_id: String,
+        path: String,
+    },
+    CreateFolder {
+        req_id: String,
+        parent: String,
+        name: String,
+    },
+    RenameEntry {
+        req_id: String,
+        path: String,
+        new_name: String,
+    },
+    TrashEntries {
+        req_id: String,
+        paths: Vec<String>,
+    },
+    CopyText {
+        text: String,
+    },
+    OpenTerminal {
+        dir: String,
+    },
+    OpenClaude {
+        dir: String,
+    },
+    RevealInFinder {
+        path: String,
+    },
+    OpenDefault {
+        path: String,
+    },
+    ChooseFolder {
+        req_id: String,
+        prompt: String,
+        default_path: Option<String>,
+    },
+    TogglePin {
+        path: String,
+    },
+    ScanInboxNow,
+    RouteInbox {
+        req_id: String,
+        path: String,
+        project: String,
+        subfolder: Option<String>,
+        open_claude: bool,
+    },
+    DismissInbox {
+        path: String,
+    },
+    StageToSharepoint {
+        req_id: String,
+        paths: Vec<String>,
+        target_id: Option<String>,
+        custom_subfolder: Option<String>,
+        package_mode: Option<PackageMode>,
+    },
+    RunPipelineNow {
+        pipeline_id: String,
+    },
+    RunAllPipelines,
+    TogglePipeline {
+        pipeline_id: String,
+        enabled: bool,
+    },
+    ToggleRule {
+        rule_id: String,
+        enabled: bool,
+    },
+    ScanReceiptsNow,
+    ClearHistory,
+    SaveSettings {
+        patch: SettingsPatch,
+    },
+    SetAppearance {
+        value: AppearanceMode,
+    },
+    SetSurface {
+        value: SurfaceStyle,
+    },
+    SetOpacity {
+        value: f32,
+    },
+    SetShowHidden {
+        value: bool,
+    },
+    SetKeepInMenuBar {
+        value: bool,
+    },
+    SetLoginItem {
+        value: bool,
+    },
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct SettingsPatch {
+    pub inbound_folders: Option<Vec<String>>,
+    pub projects_root: Option<String>,
+    pub outbound_folder: Option<String>,
+    pub terminal: Option<TerminalApp>,
+    pub claude_command: Option<String>,
+    pub watch_extensions: Option<Vec<String>>,
+    pub watch_recursive: Option<bool>,
+    pub stability_ms: Option<u64>,
+    pub conflict_policy: Option<ConflictPolicy>,
+    pub sanitize_sharepoint_names: Option<bool>,
+    pub notifications_enabled: Option<bool>,
+    pub server_targets: Option<Vec<ServerTarget>>,
+    pub auto_route_rules: Option<Vec<AutoRouteRule>>,
+    pub auto_sync_pipelines: Option<Vec<AutoSyncPipeline>>,
+    pub keep_in_menu_bar: Option<bool>,
+    pub launch_at_login: Option<bool>,
+    pub setup_done: Option<bool>,
+}
+
+struct InnerState {
+    home: PathBuf,
+    config: AppConfig,
+    ledger: InboxLedger,
+    history: TransferHistory,
+    config_store: JsonStore<AppConfig>,
+    ledger_store: JsonStore<InboxLedger>,
+    history_store: JsonStore<TransferHistory>,
+    watcher: Option<BridgeWatcher>,
+}
+
+pub struct AppController {
+    state: Arc<Mutex<InnerState>>,
+    on_notify: Arc<dyn Fn(Option<ToastNotice>) + Send + Sync>,
+}
+
+impl AppController {
+    pub fn new<F>(on_notify: F) -> Arc<Self>
+    where
+        F: Fn(Option<ToastNotice>) + Send + Sync + 'static,
+    {
+        let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+        let config_store = JsonStore::<AppConfig>::for_app("config.json");
+        let ledger_store = JsonStore::<InboxLedger>::for_app("ledger.json");
+        let history_store = JsonStore::<TransferHistory>::for_app("history.json");
+
+        let mut config = if config_store.path().exists() {
+            config_store.load()
+        } else {
+            AppConfig::default_for_home(&home)
+        };
+        config.launch_at_login = autostart::is_enabled();
+        if config.server_targets.is_empty() {
+            config.server_targets.push(ServerTarget::default());
+        }
+
+        let mut ledger = ledger_store.load();
+        let mut history = history_store.load();
+
+        // Ensure projects root exists so project picker is always ready.
+        if !config.projects_root.trim().is_empty() {
+            let _ = fs::create_dir_all(&config.projects_root);
+        }
+
+        // Initial startup scan (catches files synced while MacFiles was closed!)
+        scan_inbound_folders(&config, &mut ledger);
+        scan_deploy_receipts(&config.outbound_folder, &mut history);
+        let _ = ledger_store.save(&ledger);
+        let _ = history_store.save(&history);
+
+        let initial_cfg = config.clone();
+        let state = Arc::new(Mutex::new(InnerState {
+            home,
+            config,
+            ledger,
+            history,
+            config_store,
+            ledger_store,
+            history_store,
+            watcher: None,
+        }));
+
+        let controller = Arc::new(Self {
+            state,
+            on_notify: Arc::new(on_notify),
+        });
+
+        // Start native macOS FSEvents watcher
+        let weak = Arc::downgrade(&controller);
+        let watcher = BridgeWatcher::start(initial_cfg, move |signal| {
+            if let Some(ctrl) = weak.upgrade() {
+                ctrl.handle_watch_signal(signal);
+            }
+        });
+        if let Ok(mut guard) = controller.state.lock() {
+            guard.watcher = Some(watcher);
+        }
+
+        // Apply any enabled auto-route rules to startup-discovered files
+        controller.apply_auto_route_rules();
+
+        controller
+    }
+
+    pub fn config(&self) -> AppConfig {
+        self.state
+            .lock()
+            .map(|s| s.config.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn snapshot(&self) -> UiSnapshot {
+        let guard = self.state.lock().expect("controller lock poisoned");
+        let quick_places = build_quick_places(&guard.home);
+        let libraries = detect_onedrive_libraries(&guard.home);
+        let projects = list_subdir_names(Path::new(&guard.config.projects_root));
+        let inbox = guard.ledger.list_items(&guard.config.auto_route_rules);
+        let pending_count = inbox.len();
+        let deployed_count = guard
+            .history
+            .records
+            .iter()
+            .filter(|r| r.status == crate::model::TransferStatus::DeployedToServer)
+            .count();
+        let active_rules_count = guard
+            .config
+            .auto_route_rules
+            .iter()
+            .filter(|r| r.enabled)
+            .count();
+        let active_pipelines_count = guard
+            .config
+            .auto_sync_pipelines
+            .iter()
+            .filter(|p| p.enabled)
+            .count();
+
+        UiSnapshot {
+            home: guard.home.to_string_lossy().to_string(),
+            config: guard.config.clone(),
+            quick_places,
+            libraries,
+            projects,
+            inbox,
+            history: guard.history.records.clone(),
+            pending_count,
+            deployed_count,
+            active_rules_count,
+            active_pipelines_count,
+        }
+    }
+
+    fn emit(&self, toast: Option<ToastNotice>) {
+        (self.on_notify)(toast);
+    }
+
+    fn handle_watch_signal(&self, signal: WatchSignal) {
+        match signal {
+            WatchSignal::InboundChanged => {
+                self.scan_inbox_and_auto_route(false);
+            }
+            WatchSignal::OutboundReceiptChanged => {
+                self.scan_receipts(false);
+            }
+            WatchSignal::PipelineChanged(pipe_id) => {
+                self.run_pipeline(&pipe_id, true);
+            }
+        }
+    }
+
+    pub fn scan_inbox_and_auto_route(&self, manual: bool) -> usize {
+        let (newly_found, notify_enabled) = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let InnerState {
+                ref config,
+                ref mut ledger,
+                ref ledger_store,
+                ..
+            } = *guard;
+            let newly = scan_inbound_folders(config, ledger);
+            let _ = ledger_store.save(ledger);
+            (newly, config.notifications_enabled)
+        };
+
+        let auto_count = self.apply_auto_route_rules();
+
+        if !newly_found.is_empty() && auto_count == 0 && notify_enabled {
+            let msg = if newly_found.len() == 1 {
+                format!(
+                    "New inbound file ready: {}",
+                    crate::paths::display_name(&newly_found[0])
+                )
+            } else {
+                format!("{} new inbound files ready in Inbox", newly_found.len())
+            };
+            launcher::send_notification("MacFiles Inbox", &msg);
+        }
+
+        if manual {
+            let text = if auto_count > 0 {
+                format!("Scan complete · auto-routed {auto_count} file(s)")
+            } else if !newly_found.is_empty() {
+                format!("Scan complete · found {} new file(s)", newly_found.len())
+            } else {
+                "Inbox up to date".to_string()
+            };
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text,
+            }));
+        } else if !newly_found.is_empty() || auto_count > 0 {
+            self.emit(None);
+        }
+        newly_found.len()
+    }
+
+    fn apply_auto_route_rules(&self) -> usize {
+        let matches: Vec<(String, String, AutoRouteRule)> = {
+            let guard = self.state.lock().expect("controller lock");
+            guard
+                .ledger
+                .pending
+                .iter()
+                .filter_map(|(path, entry)| {
+                    let name = crate::paths::display_name(path);
+                    find_matching_rule(&name, &entry.source, &guard.config.auto_route_rules)
+                        .map(|r| (path.clone(), name, r.clone()))
+                })
+                .collect()
+        };
+
+        let mut routed = 0usize;
+        for (path, name, rule) in matches {
+            let res = {
+                let mut guard = self.state.lock().expect("controller lock");
+                let InnerState {
+                    ref config,
+                    ref mut ledger,
+                    ref mut history,
+                    ref ledger_store,
+                    ref history_store,
+                    ..
+                } = *guard;
+                let r = route_inbox_file(
+                    Path::new(&path),
+                    &rule.target_project,
+                    &rule.target_subfolder,
+                    rule.action,
+                    config,
+                    ledger,
+                );
+                if let Ok(ref ok) = r {
+                    history.push(make_inbound_record(&name, ok, true));
+                    let _ = ledger_store.save(ledger);
+                    let _ = history_store.save(history);
+                }
+                (r, config.terminal, config.claude_command.clone(), config.notifications_enabled)
+            };
+
+            if let (Ok(ok), terminal, claude_cmd, notif_on) = res {
+                routed += 1;
+                if rule.notify && notif_on {
+                    launcher::send_notification(
+                        "MacFiles Auto-Routed",
+                        &format!("{name} → {}/{}", ok.project, rule.target_subfolder),
+                    );
+                }
+                if rule.open_claude {
+                    let proj_dir = crate::paths::parent_dir(&crate::paths::parent_dir(&ok.to));
+                    let _ = launcher::open_claude(&proj_dir, terminal, &claude_cmd);
+                }
+            }
+        }
+        routed
+    }
+
+    pub fn scan_receipts(&self, manual: bool) -> usize {
+        let (receipts, notif_on) = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let InnerState {
+                ref config,
+                ref mut history,
+                ref history_store,
+                ..
+            } = *guard;
+            let found = scan_deploy_receipts(&config.outbound_folder, history);
+            if !found.is_empty() {
+                let _ = history_store.save(history);
+            }
+            (found, config.notifications_enabled)
+        };
+
+        if !receipts.is_empty() {
+            if notif_on {
+                let msg = format!(
+                    "{} transfer(s) confirmed deployed to server from Windows!",
+                    receipts.len()
+                );
+                launcher::send_notification("MacFiles Deploy Receipt", &msg);
+            }
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!(
+                    "Windows Deploy Receipt received ({} transfer confirmed!)",
+                    receipts.len()
+                ),
+            }));
+        } else if manual {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: "No new Windows deployment receipts found yet".to_string(),
+            }));
+        }
+        receipts.len()
+    }
+
+    pub fn run_pipeline(&self, pipeline_id: &str, auto_triggered: bool) {
+        let outcome = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let pipe_opt = guard
+                .config
+                .auto_sync_pipelines
+                .iter()
+                .find(|p| p.id == pipeline_id)
+                .cloned();
+            let Some(pipe) = pipe_opt else {
+                return;
+            };
+            if auto_triggered && !pipe.enabled {
+                return;
+            }
+            let InnerState {
+                ref mut config,
+                ref mut ledger,
+                ref mut history,
+                ref config_store,
+                ref ledger_store,
+                ref history_store,
+                ..
+            } = *guard;
+
+            let res = run_auto_sync_pipeline(&pipe, config, ledger);
+            let now = now_ms();
+            match &res {
+                Ok(Some(stage)) => {
+                    history.push(make_outbound_record(stage, auto_triggered));
+                    if let Some(p) = config
+                        .auto_sync_pipelines
+                        .iter_mut()
+                        .find(|x| x.id == pipeline_id)
+                    {
+                        p.last_run_ms = Some(now);
+                        p.last_status = format!(
+                            "Staged {} item(s) → {}",
+                            stage.staged_files.len(),
+                            stage.target_name
+                        );
+                    }
+                    let _ = config_store.save(config);
+                    let _ = ledger_store.save(ledger);
+                    let _ = history_store.save(history);
+                }
+                Ok(None) => {
+                    if let Some(p) = config
+                        .auto_sync_pipelines
+                        .iter_mut()
+                        .find(|x| x.id == pipeline_id)
+                    {
+                        p.last_run_ms = Some(now);
+                        p.last_status = "Up to date (no changes)".to_string();
+                    }
+                    let _ = config_store.save(config);
+                }
+                Err(err) => {
+                    if let Some(p) = config
+                        .auto_sync_pipelines
+                        .iter_mut()
+                        .find(|x| x.id == pipeline_id)
+                    {
+                        p.last_run_ms = Some(now);
+                        p.last_status = format!("Error: {err}");
+                    }
+                    let _ = config_store.save(config);
+                }
+            }
+            (res, pipe.name, config.notifications_enabled)
+        };
+
+        match outcome {
+            (Ok(Some(stage)), name, notif_on) => {
+                let text = format!(
+                    "Pipeline '{name}' staged {} item(s) → {}",
+                    stage.staged_files.len(),
+                    stage.target_name
+                );
+                if auto_triggered && notif_on {
+                    launcher::send_notification("MacFiles Auto-Sync", &text);
+                }
+                self.emit(Some(ToastNotice {
+                    kind: "ok".to_string(),
+                    text,
+                }));
+            }
+            (Ok(None), name, _) => {
+                if !auto_triggered {
+                    self.emit(Some(ToastNotice {
+                        kind: "info".to_string(),
+                        text: format!("Pipeline '{name}' is already up to date"),
+                    }));
+                }
+            }
+            (Err(err), name, _) => {
+                self.emit(Some(ToastNotice {
+                    kind: "error".to_string(),
+                    text: format!("Pipeline '{name}' failed: {err}"),
+                }));
+            }
+        }
+    }
+
+    pub fn run_all_pipelines(&self) {
+        let ids: Vec<String> = {
+            let guard = self.state.lock().expect("controller lock");
+            guard
+                .config
+                .auto_sync_pipelines
+                .iter()
+                .filter(|p| p.enabled)
+                .map(|p| p.id.clone())
+                .collect()
+        };
+        if ids.is_empty() {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: "No active Auto-Sync pipelines configured".to_string(),
+            }));
+            return;
+        }
+        for id in ids {
+            self.run_pipeline(&id, false);
+        }
+    }
+
+    pub fn list_directory(&self, path: &str, show_hidden: Option<bool>) -> Result<Vec<FileEntry>, String> {
+        let hidden = show_hidden.unwrap_or_else(|| {
+            self.state
+                .lock()
+                .map(|s| s.config.show_hidden_files)
+                .unwrap_or(false)
+        });
+        list_dir(Path::new(path), hidden)
+    }
+
+    pub fn resolve_user_path(&self, input: &str) -> Result<(String, bool), String> {
+        let home = self.state.lock().expect("controller lock").home.clone();
+        let resolved = normalize_input_path(input, &home);
+        if !resolved.exists() {
+            return Err(format!("Path not found: {}", resolved.display()));
+        }
+        let is_dir = resolved.is_dir();
+        Ok((resolved.to_string_lossy().to_string(), is_dir))
+    }
+
+    pub fn preview_path(&self, path: &str) -> Result<FilePreview, String> {
+        preview_file(Path::new(path), 64 * 1024)
+    }
+
+    pub fn sha256_path(&self, path: &str) -> Result<String, String> {
+        compute_sha256(Path::new(path))
+    }
+
+    pub fn create_folder(&self, parent: &str, name: &str) -> Result<String, String> {
+        let clean = name.trim().replace(['/', '\\', ':'], "-");
+        if clean.is_empty() {
+            return Err("Folder name cannot be empty".to_string());
+        }
+        let target = Path::new(parent).join(&clean);
+        fs::create_dir_all(&target).map_err(|e| format!("Create folder failed: {e}"))?;
+        self.emit(None);
+        Ok(target.to_string_lossy().to_string())
+    }
+
+    pub fn rename_path(&self, path: &str, new_name: &str) -> Result<String, String> {
+        let res = rename_entry(Path::new(path), new_name)?;
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Renamed to {}", crate::paths::display_name(&res.to_string_lossy())),
+        }));
+        Ok(res.to_string_lossy().to_string())
+    }
+
+    pub fn trash_paths(&self, paths: &[String]) -> Result<usize, String> {
+        let mut count = 0usize;
+        for p in paths {
+            move_to_trash(Path::new(p))?;
+            count += 1;
+        }
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: format!("Moved {count} item(s) to Trash"),
+        }));
+        Ok(count)
+    }
+
+    pub fn toggle_pin(&self, path: &str) {
+        let added = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let InnerState {
+                ref mut config,
+                ref config_store,
+                ..
+            } = *guard;
+            if let Some(idx) = config.pinned.iter().position(|p| p == path) {
+                config.pinned.remove(idx);
+                let _ = config_store.save(config);
+                false
+            } else {
+                config.pinned.push(path.to_string());
+                let _ = config_store.save(config);
+                true
+            }
+        };
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: if added {
+                format!("Pinned {}", crate::paths::display_name(path))
+            } else {
+                format!("Unpinned {}", crate::paths::display_name(path))
+            },
+        }));
+    }
+
+    pub fn route_inbox(
+        &self,
+        path: &str,
+        project: &str,
+        subfolder: Option<&str>,
+        open_claude: bool,
+    ) -> Result<RouteResult, String> {
+        let name = crate::paths::display_name(path);
+        let sub = subfolder.unwrap_or("data");
+        let (res, terminal, claude_cmd) = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let source = guard
+                .ledger
+                .pending
+                .get(path)
+                .map(|e| e.source.clone())
+                .unwrap_or_default();
+            let InnerState {
+                ref mut config,
+                ref mut ledger,
+                ref mut history,
+                ref config_store,
+                ref ledger_store,
+                ref history_store,
+                ..
+            } = *guard;
+
+            let r = route_inbox_file(
+                Path::new(path),
+                project,
+                sub,
+                RouteAction::Move,
+                config,
+                ledger,
+            )?;
+
+            if !source.is_empty() {
+                config
+                    .last_project_by_source
+                    .insert(source, r.project.clone());
+                let _ = config_store.save(config);
+            }
+            history.push(make_inbound_record(&name, &r, false));
+            let _ = ledger_store.save(ledger);
+            let _ = history_store.save(history);
+            (r, config.terminal, config.claude_command.clone())
+        };
+
+        if open_claude {
+            let proj_dir = crate::paths::parent_dir(&crate::paths::parent_dir(&res.to));
+            let _ = launcher::open_claude(&proj_dir, terminal, &claude_cmd);
+        }
+
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Routed {name} → {}/{sub}", res.project),
+        }));
+        Ok(res)
+    }
+
+    pub fn dismiss_inbox(&self, path: &str) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            let InnerState {
+                ref mut ledger,
+                ref ledger_store,
+                ..
+            } = *guard;
+            if ledger.dismiss(path) {
+                let _ = ledger_store.save(ledger);
+            }
+        }
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: format!("Dismissed {}", crate::paths::display_name(path)),
+        }));
+    }
+
+    pub fn stage_files(
+        &self,
+        paths: &[String],
+        target_id: Option<&str>,
+        custom_subfolder: Option<&str>,
+        package_mode: Option<PackageMode>,
+    ) -> Result<StageResult, String> {
+        let src_paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let mut target = target_id
+                .and_then(|id| guard.config.find_target(id))
+                .or_else(|| guard.config.server_targets.first())
+                .cloned()
+                .unwrap_or_default();
+            if let Some(sub) = custom_subfolder {
+                if !sub.trim().is_empty() {
+                    target.subfolder = sub.trim().to_string();
+                }
+            }
+            if let Some(pm) = package_mode {
+                target.package_mode = pm;
+            }
+            let InnerState {
+                ref config,
+                ref mut history,
+                ref history_store,
+                ..
+            } = *guard;
+            let staged = stage_to_sharepoint(&src_paths, &target, config, None)?;
+            history.push(make_outbound_record(&staged, false));
+            let _ = history_store.save(history);
+            staged
+        };
+
+        let sanitized_note = if res.sanitized_renames.is_empty() {
+            String::new()
+        } else {
+            format!(" · sanitized {} filename(s)", res.sanitized_renames.len())
+        };
+
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!(
+                "Staged {} item(s) to {} [{}]{sanitized_note}",
+                res.staged_files.len(),
+                res.target_name,
+                res.transfer_id
+            ),
+        }));
+        Ok(res)
+    }
+
+    pub fn save_settings(&self, patch: SettingsPatch) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(v) = patch.inbound_folders {
+                guard.config.inbound_folders = v;
+            }
+            if let Some(v) = patch.projects_root {
+                guard.config.projects_root = v;
+                let _ = fs::create_dir_all(&guard.config.projects_root);
+            }
+            if let Some(v) = patch.outbound_folder {
+                guard.config.outbound_folder = v;
+            }
+            if let Some(v) = patch.terminal {
+                guard.config.terminal = v;
+            }
+            if let Some(v) = patch.claude_command {
+                guard.config.claude_command = if v.trim().is_empty() {
+                    "claude".to_string()
+                } else {
+                    v.trim().to_string()
+                };
+            }
+            if let Some(v) = patch.watch_extensions {
+                guard.config.watch_extensions = v;
+            }
+            if let Some(v) = patch.watch_recursive {
+                guard.config.watch_recursive = v;
+            }
+            if let Some(v) = patch.stability_ms {
+                guard.config.stability_ms = v.clamp(400, 15_000);
+            }
+            if let Some(v) = patch.conflict_policy {
+                guard.config.conflict_policy = v;
+            }
+            if let Some(v) = patch.sanitize_sharepoint_names {
+                guard.config.sanitize_sharepoint_names = v;
+            }
+            if let Some(v) = patch.notifications_enabled {
+                guard.config.notifications_enabled = v;
+            }
+            if let Some(v) = patch.server_targets {
+                guard.config.server_targets = if v.is_empty() {
+                    vec![ServerTarget::default()]
+                } else {
+                    v
+                };
+            }
+            if let Some(v) = patch.auto_route_rules {
+                guard.config.auto_route_rules = v;
+            }
+            if let Some(v) = patch.auto_sync_pipelines {
+                guard.config.auto_sync_pipelines = v;
+            }
+            if let Some(v) = patch.keep_in_menu_bar {
+                guard.config.keep_in_menu_bar = v;
+            }
+            if let Some(v) = patch.launch_at_login {
+                if autostart::set_enabled(v).is_ok() {
+                    guard.config.launch_at_login = v;
+                }
+            }
+            if let Some(v) = patch.setup_done {
+                guard.config.setup_done = v;
+            }
+
+            let cfg_clone = guard.config.clone();
+            let _ = guard.config_store.save(&guard.config);
+            if let Some(watcher) = &guard.watcher {
+                watcher.reload(cfg_clone);
+            }
+        }
+        self.scan_inbox_and_auto_route(false);
+        self.scan_receipts(false);
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: "Settings saved & bridge watcher reloaded".to_string(),
+        }));
+    }
+
+    pub fn toggle_pipeline(&self, pipeline_id: &str, enabled: bool) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(p) = guard
+                .config
+                .auto_sync_pipelines
+                .iter_mut()
+                .find(|x| x.id == pipeline_id)
+            {
+                p.enabled = enabled;
+            }
+            let cfg_clone = guard.config.clone();
+            let _ = guard.config_store.save(&guard.config);
+            if let Some(w) = &guard.watcher {
+                w.reload(cfg_clone);
+            }
+        }
+        self.emit(None);
+    }
+
+    pub fn toggle_rule(&self, rule_id: &str, enabled: bool) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(r) = guard
+                .config
+                .auto_route_rules
+                .iter_mut()
+                .find(|x| x.id == rule_id)
+            {
+                r.enabled = enabled;
+            }
+            let _ = guard.config_store.save(&guard.config);
+        }
+        if enabled {
+            self.apply_auto_route_rules();
+        }
+        self.emit(None);
+    }
+
+    pub fn clear_history(&self) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.history.records.clear();
+            let _ = guard.history_store.save(&guard.history);
+        }
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: "Cleared transfer ledger".to_string(),
+        }));
+    }
+
+    pub fn set_appearance(&self, value: AppearanceMode) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.theme.appearance = value;
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(None);
+    }
+
+    pub fn set_surface(&self, value: SurfaceStyle) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.theme.surface = value;
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(None);
+    }
+
+    pub fn set_opacity(&self, value: f32) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.theme.opacity = value.clamp(0.20, 0.95);
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(None);
+    }
+
+    pub fn set_show_hidden(&self, value: bool) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.show_hidden_files = value;
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(None);
+    }
+
+    pub fn set_keep_in_menu_bar(&self, value: bool) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.keep_in_menu_bar = value;
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(None);
+    }
+
+    pub fn set_login_item(&self, value: bool) {
+        let res = autostart::set_enabled(value);
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            if res.is_ok() {
+                guard.config.launch_at_login = value;
+                let _ = guard.config_store.save(&guard.config);
+            }
+        }
+        match res {
+            Ok(()) => self.emit(None),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: format!("Login item update failed: {e}"),
+            })),
+        }
+    }
+}
+
+fn build_quick_places(home: &Path) -> Vec<QuickPlace> {
+    let candidates = [
+        ("Home", home.to_path_buf()),
+        ("Desktop", home.join("Desktop")),
+        ("Documents", home.join("Documents")),
+        ("Downloads", home.join("Downloads")),
+    ];
+    candidates
+        .into_iter()
+        .filter(|(_, p)| p.is_dir())
+        .map(|(name, p)| QuickPlace {
+            name: name.to_string(),
+            path: p.to_string_lossy().to_string(),
+        })
+        .collect()
+}

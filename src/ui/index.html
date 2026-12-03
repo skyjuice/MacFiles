@@ -1,0 +1,2678 @@
+<!doctype html>
+<html lang="en" data-surface="liquid" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>MacFiles</title>
+<style>
+:root {
+  color-scheme: light;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --u-op: 0.68;
+
+  --ink: #151b26;
+  --ink-strong: #090e18;
+  --muted: #525e73;
+  --muted-soft: #758298;
+  --accent: #245bd2;
+  --accent-bright: #3b82f6;
+  --accent-cyan: #0ea5e9;
+  --accent-ink: #ffffff;
+  --selection: rgba(36, 91, 210, 0.13);
+  --selection-border: rgba(36, 91, 210, 0.34);
+
+  --canvas: linear-gradient(180deg, rgba(248,250,255,calc(0.28 + var(--u-op)*0.68)) 0%, rgba(241,245,252,calc(0.32 + var(--u-op)*0.64)) 100%);
+  --header-bg: rgba(248, 250, 255, calc(0.34 + var(--u-op)*0.56));
+  --sidebar-bg: linear-gradient(162deg, rgba(255,255,255,calc(0.22 + var(--u-op)*0.52)) 0%, rgba(238,245,255,calc(0.18 + var(--u-op)*0.52)) 55%, rgba(246,248,252,calc(0.20 + var(--u-op)*0.54)) 100%);
+  --panel-bg: rgba(249, 251, 255, calc(0.42 + var(--u-op)*0.50));
+  --modal-bg: rgba(250, 252, 255, 0.96);
+  --card-bg: linear-gradient(168deg, rgba(255,255,255,calc(0.54 + var(--u-op)*0.44)) 0%, rgba(248,251,255,calc(0.46 + var(--u-op)*0.48)) 100%);
+  --card-hover: linear-gradient(168deg, rgba(255,255,255,calc(0.70 + var(--u-op)*0.28)) 0%, rgba(244,248,255,calc(0.62 + var(--u-op)*0.34)) 100%);
+  --card-border: rgba(15, 23, 42, 0.10);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+  --line: rgba(15, 23, 42, 0.09);
+  --line-soft: rgba(15, 23, 42, 0.055);
+  --control-bg: rgba(255, 255, 255, calc(0.58 + var(--u-op)*0.36));
+  --control-hover: rgba(236, 242, 253, 0.96);
+  --control-border: rgba(15, 23, 42, 0.14);
+  --input-bg: rgba(255, 255, 255, 0.78);
+  --seg-bg: rgba(15, 23, 42, 0.065);
+  --seg-active: rgba(255, 255, 255, 0.96);
+
+  --ok: #10b981;
+  --ok-bg: rgba(16, 185, 129, 0.13);
+  --ok-border: rgba(16, 185, 129, 0.32);
+  --ok-ink: #047857;
+  --warn: #d97706;
+  --warn-bg: rgba(245, 158, 11, 0.14);
+  --warn-border: rgba(217, 119, 6, 0.34);
+  --warn-ink: #92400e;
+  --danger: #dc2626;
+  --danger-bg: rgba(239, 68, 68, 0.12);
+  --danger-border: rgba(220, 38, 38, 0.32);
+  --danger-ink: #991b1b;
+  --info-bg: rgba(36, 91, 210, 0.10);
+  --info-border: rgba(36, 91, 210, 0.26);
+  --info-ink: #1d4ed8;
+
+  --specular: 0.9;
+  --radius: 12px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-surface="frosted"][data-tone="light"] {
+  --canvas: rgba(245, 247, 251, calc(0.36 + var(--u-op)*0.60));
+  --sidebar-bg: rgba(243, 246, 251, calc(0.32 + var(--u-op)*0.62));
+  --card-bg: rgba(255, 255, 255, calc(0.56 + var(--u-op)*0.42));
+  --card-highlight: none;
+  --specular: 0;
+}
+
+html[data-tone="dark"] {
+  color-scheme: dark;
+  --ink: #edf2fb;
+  --ink-strong: #ffffff;
+  --muted: #a6b4cc;
+  --muted-soft: #7c8ca8;
+  --accent: #5b93ff;
+  --accent-bright: #7cb0ff;
+  --accent-cyan: #38bdf8;
+  --accent-ink: #071225;
+  --selection: rgba(91, 147, 255, 0.20);
+  --selection-border: rgba(124, 176, 255, 0.40);
+
+  --canvas: linear-gradient(180deg, rgba(15,19,29,calc(0.30 + var(--u-op)*0.62)) 0%, rgba(10,13,21,calc(0.38 + var(--u-op)*0.56)) 100%);
+  --header-bg: rgba(17, 22, 34, calc(0.36 + var(--u-op)*0.56));
+  --sidebar-bg: linear-gradient(162deg, rgba(28,36,54,calc(0.20 + var(--u-op)*0.52)) 0%, rgba(14,18,29,calc(0.24 + var(--u-op)*0.58)) 55%, rgba(10,13,22,calc(0.28 + var(--u-op)*0.60)) 100%);
+  --panel-bg: rgba(15, 20, 31, calc(0.38 + var(--u-op)*0.54));
+  --modal-bg: rgba(19, 24, 36, 0.97);
+  --card-bg: linear-gradient(168deg, rgba(32,39,57,calc(0.42 + var(--u-op)*0.50)) 0%, rgba(22,27,40,calc(0.38 + var(--u-op)*0.52)) 100%);
+  --card-hover: linear-gradient(168deg, rgba(42,51,73,calc(0.52 + var(--u-op)*0.40)) 0%, rgba(28,35,52,calc(0.48 + var(--u-op)*0.44)) 100%);
+  --card-border: rgba(255, 255, 255, 0.10);
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), 0 10px 26px rgba(0, 0, 0, 0.22);
+  --line: rgba(255, 255, 255, 0.085);
+  --line-soft: rgba(255, 255, 255, 0.045);
+  --control-bg: rgba(255, 255, 255, 0.075);
+  --control-hover: rgba(255, 255, 255, 0.14);
+  --control-border: rgba(255, 255, 255, 0.14);
+  --input-bg: rgba(10, 14, 24, 0.56);
+  --seg-bg: rgba(255, 255, 255, 0.065);
+  --seg-active: rgba(255, 255, 255, 0.18);
+
+  --ok: #34d399;
+  --ok-bg: rgba(52, 211, 153, 0.15);
+  --ok-border: rgba(52, 211, 153, 0.34);
+  --ok-ink: #6ee7b7;
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.15);
+  --warn-border: rgba(251, 191, 36, 0.34);
+  --warn-ink: #fde68a;
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.36);
+  --danger-ink: #fca5a5;
+  --info-bg: rgba(91, 147, 255, 0.18);
+  --info-border: rgba(124, 176, 255, 0.34);
+  --info-ink: #bfdbfe;
+  --specular: 1;
+}
+
+html[data-surface="frosted"][data-tone="dark"] {
+  --canvas: rgba(15, 19, 28, calc(0.42 + var(--u-op)*0.52));
+  --sidebar-bg: rgba(20, 24, 33, calc(0.36 + var(--u-op)*0.58));
+  --card-bg: rgba(28, 33, 46, calc(0.48 + var(--u-op)*0.44));
+  --card-highlight: none;
+  --specular: 0;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: transparent;
+  color: var(--ink);
+  font: 13px/1.45 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+code, .mono { font-family: var(--font-mono); }
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--canvas);
+}
+
+/* ── Top Titlebar / Toolbar ── */
+.topbar {
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 82px;
+  border-bottom: 1px solid var(--line);
+  background: var(--header-bg);
+  flex-shrink: 0;
+}
+.brand-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  border-right: 1px solid var(--line);
+  cursor: grab;
+}
+.brand-chip:active { cursor: grabbing; }
+.brand-orb {
+  width: 26px; height: 26px; border-radius: 8px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, #38bdf8, #2563eb 55%, #10b981);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255,255,255,0.55);
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+}
+.brand-name {
+  font-size: 13.5px;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  color: var(--ink-strong);
+}
+
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tb-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.tb-spacer { flex: 1; min-width: 10px; height: 100%; cursor: grab; }
+.tb-spacer:active { cursor: grabbing; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease), transform 0.1s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--control-hover); border-color: var(--selection-border); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.42; cursor: not-allowed; }
+.btn.icon-only { width: 29px; padding: 0; }
+.btn.active { background: var(--selection); border-color: var(--selection-border); color: var(--accent-bright); }
+.btn.primary {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border-color: rgba(255,255,255,0.22);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.30), inset 0 1px 0 rgba(255,255,255,0.32);
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #60a5fa 0%, #2563eb 100%);
+}
+.btn.emerald {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  border-color: rgba(255,255,255,0.22);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255,255,255,0.30);
+}
+.btn.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+}
+.btn.sm { height: 24px; padding: 0 8px; font-size: 11.5px; border-radius: 7px; }
+
+.filter-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.filter-input {
+  height: 29px;
+  width: 158px;
+  padding: 0 24px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.14s, width 0.18s var(--ease);
+}
+.filter-input:focus { border-color: var(--accent); width: 196px; }
+.filter-clear {
+  position: absolute; right: 5px;
+  border: none; background: transparent; color: var(--muted);
+  font-size: 14px; line-height: 1; padding: 2px 4px;
+}
+
+/* ── Main 3-Pane Workspace ── */
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 330px;
+  overflow: hidden;
+}
+
+/* ── Left Sidebar ── */
+.sidebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--sidebar-bg);
+  overflow: hidden;
+}
+.sidebar-caustic {
+  pointer-events: none;
+  position: absolute; inset: 0;
+  opacity: var(--specular);
+  background:
+    radial-gradient(240px circle at var(--mx, 30%) var(--my, 15%), rgba(56,189,248,0.16), transparent 68%),
+    linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 18%, transparent 40%);
+  z-index: 0;
+}
+.sidebar-scroll {
+  position: relative; z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sidebar-scroll::-webkit-scrollbar,
+.list-scroll::-webkit-scrollbar,
+.bridge-scroll::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar { width: 5px; }
+.sidebar-scroll::-webkit-scrollbar-thumb,
+.list-scroll::-webkit-scrollbar-thumb,
+.bridge-scroll::-webkit-scrollbar-thumb,
+.modal-body::-webkit-scrollbar-thumb {
+  background: var(--control-border);
+  border-radius: 99px;
+}
+
+.sb-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-soft);
+}
+.sb-list { display: flex; flex-direction: column; gap: 2px; }
+.sb-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.sb-item:hover { background: var(--control-bg); color: var(--ink); }
+.sb-item.active {
+  background: var(--selection);
+  border-color: var(--selection-border);
+  color: var(--ink-strong);
+  font-weight: 620;
+}
+.sb-item-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font: 700 9.5px/1.4 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--muted);
+}
+.pill.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-ink); }
+.pill.info { background: var(--info-bg); border-color: var(--info-border); color: var(--info-ink); }
+.pill.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-ink); }
+.pill.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
+
+.sidebar-footer {
+  position: relative; z-index: 1;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--seg-bg);
+  border: 1px solid var(--line);
+}
+.seg button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+.seg button.active {
+  background: var(--seg-active);
+  color: var(--ink-strong);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}
+
+/* ── Center Explorer Pane ── */
+.explorer {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.address-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-bg);
+  flex-shrink: 0;
+}
+.crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  cursor: text;
+  padding: 2px 4px;
+  border-radius: 7px;
+}
+.crumbs::-webkit-scrollbar { display: none; }
+.crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 520;
+  padding: 3px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.crumb-btn:hover { background: var(--control-bg); color: var(--ink-strong); }
+.crumb-btn.last { color: var(--ink-strong); font-weight: 650; }
+.crumb-sep { color: var(--muted-soft); font-size: 11px; }
+
+.address-input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--accent);
+  background: var(--input-bg);
+  color: var(--ink-strong);
+  font: 12px var(--font-mono);
+  outline: none;
+}
+
+/* File Table */
+.list-head {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 138px 86px 84px;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-bg);
+  font-size: 11px;
+  font-weight: 680;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.col-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+.col-sort:hover { color: var(--ink-strong); }
+.col-sort.active { color: var(--accent-bright); }
+.col-right { justify-self: end; text-align: right; }
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  outline: none;
+  padding: 4px 6px;
+}
+.file-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 138px 86px 84px;
+  align-items: center;
+  height: 31px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  cursor: default;
+}
+.file-row:hover { background: var(--control-bg); }
+.file-row.selected {
+  background: var(--selection);
+  border-color: var(--selection-border);
+}
+.file-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-right: 10px;
+}
+.file-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 500;
+}
+.file-row.selected .file-name-text { color: var(--ink-strong); font-weight: 600; }
+.file-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-size { justify-self: end; font: 11.5px var(--font-mono); color: var(--muted); }
+
+.f-ico {
+  width: 18px; height: 18px; border-radius: 5px;
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  font: 700 9px/1 var(--font-mono);
+}
+.f-ico.dir { background: rgba(56, 189, 248, 0.20); color: #38bdf8; }
+.f-ico.csv { background: rgba(16, 185, 129, 0.20); color: #34d399; }
+.f-ico.xls { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+.f-ico.zip { background: rgba(245, 158, 11, 0.20); color: #fbbf24; }
+.f-ico.code { background: rgba(168, 85, 247, 0.22); color: #c084fc; }
+.f-ico.file { background: var(--control-bg); color: var(--muted); }
+
+.empty-state {
+  padding: 42px 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.empty-state.error { color: var(--danger-ink); }
+
+/* Preview Drawer */
+.preview-drawer {
+  border-top: 1px solid var(--line);
+  background: var(--panel-bg);
+  height: 196px;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 11.5px;
+}
+.preview-body {
+  flex: 1;
+  overflow: auto;
+  margin: 0;
+  padding: 8px 12px;
+  font: 11.5px/1.45 var(--font-mono);
+  color: var(--ink);
+  user-select: text;
+  white-space: pre;
+}
+
+/* Status Bar */
+.statusbar {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--header-bg);
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.status-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+/* ── Right Docked Bridge Panel ── */
+.bridge-panel {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel-bg);
+  min-height: 0;
+  overflow: hidden;
+}
+.bridge-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--header-bg);
+  flex-shrink: 0;
+}
+.btab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 620;
+  transition: all 0.14s;
+}
+.btab:hover { background: var(--control-bg); color: var(--ink); }
+.btab.active {
+  background: var(--selection);
+  border-color: var(--selection-border);
+  color: var(--ink-strong);
+}
+.btab-badge {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: 700 10px/17px var(--font-mono);
+}
+.btab-badge.ok { background: var(--ok); color: #052e16; }
+
+.bridge-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 11.5px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.bridge-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.glass-card {
+  padding: 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  box-shadow: var(--card-highlight), var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.glass-card:hover { background: var(--card-hover); }
+.card-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 640;
+  color: var(--ink-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-bright);
+  font-size: 11px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+}
+.link-btn:hover { text-decoration-color: currentColor; }
+
+.select-sm, .input-sm {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--control-border);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+.select-sm:focus, .input-sm:focus { border-color: var(--accent); }
+
+.inbox-empty {
+  padding: 20px 14px;
+  border-radius: var(--radius);
+  border: 1px dashed var(--control-border);
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* Switch toggle */
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-track {
+  position: absolute; inset: 0;
+  border-radius: 999px;
+  background: var(--control-border);
+  transition: background 0.18s;
+  cursor: pointer;
+}
+.switch-track::after {
+  content: "";
+  position: absolute;
+  left: 2px; top: 2px;
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.28);
+  transition: transform 0.18s var(--ease);
+}
+.switch input:checked + .switch-track { background: var(--ok); }
+.switch input:checked + .switch-track::after { transform: translateX(15px); }
+
+/* ── Context Menu ── */
+.ctx-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 210px;
+  padding: 5px;
+  border-radius: 11px;
+  border: 1px solid var(--control-border);
+  background: var(--modal-bg);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(22px);
+}
+.ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+}
+.ctx-item:hover { background: var(--selection); color: var(--ink-strong); }
+.ctx-item.danger { color: var(--danger-ink); }
+.ctx-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+.ctx-kbd { font: 10.5px var(--font-mono); color: var(--muted-soft); }
+
+/* ── Modals ── */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(6, 10, 18, 0.56);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.modal {
+  width: min(760px, 95vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--control-border);
+  background: var(--modal-bg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45), var(--card-highlight);
+  overflow: hidden;
+}
+.modal.sm { width: min(440px, 92vw); }
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h2 { margin: 0; font-size: 15px; font-weight: 720; color: var(--ink-strong); }
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-bg);
+}
+.modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--panel-bg);
+}
+
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field label { font-size: 12px; font-weight: 640; color: var(--ink-strong); }
+.field .hint { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+.path-list {
+  list-style: none;
+  margin: 0; padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.path-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--input-bg);
+}
+.path-code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11.5px var(--font-mono);
+  color: var(--ink);
+}
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+}
+
+.edit-card {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Toast */
+.toast-wrap {
+  position: fixed;
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 400;
+  pointer-events: none;
+}
+.toast {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--modal-bg);
+  color: var(--ink-strong);
+  font-size: 12.5px;
+  font-weight: 560;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(18px);
+}
+.toast.ok { border-color: var(--ok-border); color: var(--ok-ink); }
+.toast.error { border-color: var(--danger-border); color: var(--danger-ink); }
+
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Top Liquid Glass Toolbar -->
+  <header class="topbar" id="topbar">
+    <div class="brand-chip" id="brandDrag" title="MacFiles — Airtight SharePoint / OneDrive Bridge">
+      <div class="brand-orb">MF</div>
+      <span class="brand-name">MacFiles</span>
+    </div>
+
+    <div class="tb-group">
+      <button class="btn icon-only" id="btnBack" title="Back (⌘[)">◀</button>
+      <button class="btn icon-only" id="btnFwd" title="Forward (⌘])">▶</button>
+      <button class="btn icon-only" id="btnUp" title="Parent folder (⌘↑)">▲</button>
+      <button class="btn icon-only" id="btnRefresh" title="Refresh (⌘R)">↻</button>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div class="tb-group">
+      <button class="btn" id="btnCopyPath" title="Copy Path (⌘⇧C)">Copy Path</button>
+      <button class="btn" id="btnCopyCd" title="Copy shell cd command">Copy cd</button>
+      <button class="btn" id="btnTerminal" title="Open in Terminal">Terminal</button>
+      <button class="btn" id="btnClaude" title="Open in Claude Code">Claude</button>
+      <button class="btn" id="btnReveal" title="Reveal in Finder">Finder</button>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div class="tb-group">
+      <button class="btn" id="btnNewFolder" title="New Folder (⌘⇧N)">+ Folder</button>
+      <button class="btn" id="btnPin" title="Pin current folder">Pin</button>
+      <button class="btn primary" id="btnStage" title="Stage selected files to SharePoint/OneDrive (⌘⇧S)">Send to Staging</button>
+    </div>
+
+    <div class="tb-spacer" id="tbDrag"></div>
+
+    <div class="filter-box">
+      <input class="filter-input" id="filterInput" type="text" placeholder="Filter (⌘F)…" spellcheck="false">
+      <button class="filter-clear hidden" id="filterClear" title="Clear filter">×</button>
+    </div>
+
+    <button class="btn icon-only" id="btnHidden" title="Toggle Hidden Files (⌘⇧.)">👁</button>
+    <button class="btn icon-only" id="btnPreview" title="Toggle Quick Preview (Space)">◫</button>
+    <button class="btn icon-only" id="btnSettings" title="Settings & Automation (⌘,)">⚙</button>
+  </header>
+
+  <!-- Main 3-Pane Body -->
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-caustic"></div>
+      <div class="sidebar-scroll" id="sidebarContent"></div>
+      <div class="sidebar-footer">
+        <div class="seg" id="segSurface" title="Glass surface style">
+          <button data-surface="liquid">Liquid</button>
+          <button data-surface="frosted">Frosted</button>
+        </div>
+        <div class="seg" id="segTone" title="Appearance mode">
+          <button data-tone="system">Auto</button>
+          <button data-tone="light">☀</button>
+          <button data-tone="dark">☾</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center File Explorer -->
+    <main class="explorer">
+      <div class="address-bar">
+        <div class="crumbs" id="crumbs"></div>
+        <input class="address-input hidden" id="addressInput" type="text" spellcheck="false" placeholder="Paste path, ~, or file:// URL and press Enter">
+        <button class="btn sm" id="btnCopyCurDir" title="Copy current directory path">Copy</button>
+      </div>
+
+      <div class="list-head" id="listHead">
+        <button class="col-sort" data-sort="name">Name</button>
+        <button class="col-sort" data-sort="mtime_ms">Date Modified</button>
+        <button class="col-sort" data-sort="ext">Type</button>
+        <button class="col-sort col-right" data-sort="size">Size</button>
+      </div>
+
+      <div class="list-scroll" id="fileList" tabindex="0"></div>
+
+      <div class="preview-drawer hidden" id="previewDrawer">
+        <div class="preview-head">
+          <strong id="previewName">Preview</strong>
+          <span class="pill" id="previewMeta"></span>
+          <span class="mono" style="font-size:10.5px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="previewHash"></span>
+          <button class="btn sm" id="btnCopyHash">Copy SHA-256</button>
+          <button class="btn sm" id="btnClosePreview">×</button>
+        </div>
+        <pre class="preview-body" id="previewBody">Select a file to inspect…</pre>
+      </div>
+
+      <footer class="statusbar">
+        <span id="statusCounts">0 items</span>
+        <span class="pill ok" id="statusBridgePill">Bridge Active</span>
+        <span class="status-path" id="statusTargetPath"></span>
+      </footer>
+    </main>
+
+    <!-- Right Docked Airtight Bridge Panel -->
+    <aside class="bridge-panel">
+      <div class="bridge-tabs">
+        <button class="btab active" data-btab="inbox">
+          <span>Inbox</span>
+          <span class="btab-badge hidden" id="badgeInbox">0</span>
+        </button>
+        <button class="btab" data-btab="outbox">
+          <span>Outbox</span>
+          <span class="btab-badge ok hidden" id="badgePipes">0</span>
+        </button>
+        <button class="btab" data-btab="ledger">
+          <span>Ledger</span>
+          <span class="btab-badge ok hidden" id="badgeDeployed">0</span>
+        </button>
+      </div>
+
+      <div class="bridge-subhead" id="bridgeSubhead"></div>
+      <div class="bridge-scroll" id="bridgeBody"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- Context Menu -->
+<div class="ctx-menu hidden" id="ctxMenu"></div>
+
+<!-- Settings / First-Run Modal -->
+<div class="backdrop hidden" id="settingsModal"></div>
+
+<!-- Quick Prompt / Stage Modal -->
+<div class="backdrop hidden" id="promptModal"></div>
+
+<!-- Toast -->
+<div class="toast-wrap"><div class="toast hidden" id="toastEl"></div></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const state = {
+    snap: /*__MACFILES_INITIAL_STATE__*/null,
+    historyStack: [],
+    historyIdx: -1,
+    curPath: '',
+    entries: [],
+    loading: false,
+    dirError: null,
+    selected: new Set(),
+    cursor: 0,
+    anchor: 0,
+    sortKey: 'name',
+    sortAsc: true,
+    filter: '',
+    editingAddress: false,
+    previewOpen: false,
+    previewData: null,
+    bridgeTab: 'inbox', // 'inbox' | 'outbox' | 'ledger'
+    inboxProjectChoices: {}, // item.path -> selected project
+    quickStageTargetId: '',
+    quickStageSubfolder: '',
+    quickStagePackage: '',
+    settingsOpen: false,
+    settingsTab: 'folders', // 'folders' | 'targets' | 'automation' | 'apps'
+    settingsDraft: null,
+  };
+
+  let reqSeq = 0;
+  const pendingReqs = new Map();
+  let toastTimer = null;
+
+  function postIpc(obj) {
+    if (window.ipc && typeof window.ipc.postMessage === 'function') {
+      window.ipc.postMessage(JSON.stringify(obj));
+    }
+  }
+
+  function callIpc(cmd, payload = {}) {
+    return new Promise((resolve, reject) => {
+      const req_id = 'r' + (++reqSeq);
+      pendingReqs.set(req_id, { resolve, reject });
+      postIpc({ cmd, req_id, ...payload });
+    });
+  }
+
+  window.__macfilesOnReply = (reqId, res) => {
+    const p = pendingReqs.get(reqId);
+    if (!p) return;
+    pendingReqs.delete(reqId);
+    if (res && res.ok) p.resolve(res.data);
+    else p.reject(new Error((res && res.error) || 'Operation failed'));
+  };
+
+  window.__macfilesOnToast = (t) => {
+    if (!t) return;
+    showToast(t.text, t.kind || 'info');
+  };
+
+  window.__macfilesOnState = (snap) => {
+    const firstLoad = !state.snap;
+    state.snap = snap;
+    applyTheme();
+    if (firstLoad) {
+      const startDir = snap.home || '/';
+      navigate(startDir, true);
+      if (!snap.config.setup_done) {
+        openSettings('folders');
+      }
+    }
+    if (!state.quickStageTargetId && snap.config.server_targets.length > 0) {
+      state.quickStageTargetId = snap.config.server_targets[0].id;
+    }
+    renderAll();
+  };
+
+  function showToast(text, kind = 'info') {
+    const el = document.getElementById('toastEl');
+    el.textContent = text;
+    el.className = 'toast ' + (kind === 'ok' ? 'ok' : kind === 'error' ? 'error' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 3400);
+  }
+
+  function esc(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function baseName(p) {
+    if (!p || p === '/') return '/';
+    const clean = p.replace(/\/+$/, '');
+    const i = clean.lastIndexOf('/');
+    return i >= 0 ? clean.slice(i + 1) || '/' : clean;
+  }
+
+  function parentDir(p) {
+    if (!p || p === '/') return '/';
+    const clean = p.replace(/\/+$/, '');
+    const i = clean.lastIndexOf('/');
+    return i <= 0 ? '/' : clean.slice(0, i);
+  }
+
+  function formatSize(bytes, isDir) {
+    if (isDir) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let v = bytes / 1024;
+    let u = 0;
+    while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
+    return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' ' + units[u];
+  }
+
+  function formatDate(ms) {
+    if (!ms) return '—';
+    const d = new Date(ms);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function timeAgo(ms) {
+    if (!ms) return '';
+    const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  function fileIconInfo(ext, isDir) {
+    if (isDir) return { cls: 'dir', txt: 'DIR' };
+    const e = (ext || '').toLowerCase();
+    if (['csv', 'tsv', 'parquet'].includes(e)) return { cls: 'csv', txt: e.slice(0,3).toUpperCase() };
+    if (['xlsx', 'xls', 'xlsm'].includes(e)) return { cls: 'xls', txt: 'XLS' };
+    if (['zip', 'tar', 'gz', 'tgz', '7z'].includes(e)) return { cls: 'zip', txt: 'ZIP' };
+    if (['json', 'sql', 'ps1', 'sh', 'rs', 'ts', 'js', 'py', 'md', 'yml', 'yaml', 'toml'].includes(e))
+      return { cls: 'code', txt: e.slice(0,3).toUpperCase() };
+    return { cls: 'file', txt: (e || 'DAT').slice(0,3).toUpperCase() };
+  }
+
+  // ── Theme & Glass Application ──
+  const mqlDark = window.matchMedia('(prefers-color-scheme: dark)');
+  mqlDark.addEventListener('change', applyTheme);
+
+  function applyTheme() {
+    if (!state.snap) return;
+    const theme = state.snap.config.theme;
+    const tone = theme.appearance === 'system' ? (mqlDark.matches ? 'dark' : 'light') : theme.appearance;
+    document.documentElement.dataset.tone = tone;
+    document.documentElement.dataset.surface = theme.surface;
+    document.documentElement.style.setProperty('--u-op', String(theme.opacity ?? 0.68));
+
+    document.querySelectorAll('#segSurface button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.surface === theme.surface);
+    });
+    document.querySelectorAll('#segTone button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tone === theme.appearance);
+    });
+  }
+
+  // ── Navigation & Directory Loading ──
+  async function navigate(path, push = true) {
+    if (!path) return;
+    if (push) {
+      if (state.historyStack[state.historyIdx] !== path) {
+        state.historyStack = state.historyStack.slice(0, state.historyIdx + 1);
+        state.historyStack.push(path);
+        state.historyIdx = state.historyStack.length - 1;
+      }
+    }
+    state.curPath = path;
+    state.selected = new Set();
+    state.cursor = 0;
+    state.anchor = 0;
+    state.filter = '';
+    document.getElementById('filterInput').value = '';
+    document.getElementById('filterClear').classList.add('hidden');
+    await loadCurDir();
+  }
+
+  async function loadCurDir() {
+    state.loading = true;
+    state.dirError = null;
+    renderExplorer();
+    try {
+      const hidden = state.snap ? state.snap.config.show_hidden_files : false;
+      state.entries = await callIpc('list_dir', { path: state.curPath, show_hidden: hidden });
+    } catch (err) {
+      state.entries = [];
+      state.dirError = err.message;
+    } finally {
+      state.loading = false;
+      renderAll();
+    }
+  }
+
+  function getSortedFilteredRows() {
+    const f = state.filter.trim().toLowerCase();
+    let list = f ? state.entries.filter((e) => e.name.toLowerCase().includes(f)) : state.entries.slice();
+    const dir = state.sortAsc ? 1 : -1;
+    list.sort((a, b) => {
+      if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+      let c = 0;
+      if (state.sortKey === 'name') c = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+      else if (state.sortKey === 'mtime_ms') c = a.mtime_ms - b.mtime_ms;
+      else if (state.sortKey === 'size') c = a.size - b.size;
+      else c = a.ext.localeCompare(b.ext) || a.name.localeCompare(b.name);
+      return c * dir;
+    });
+    return list;
+  }
+
+  function selectedEntries() {
+    return state.entries.filter((e) => state.selected.has(e.path));
+  }
+
+  function targetPath() {
+    const sel = selectedEntries();
+    return sel.length === 1 ? sel[0].path : state.curPath;
+  }
+
+  function targetDir() {
+    const sel = selectedEntries();
+    return sel.length === 1 && sel[0].is_dir ? sel[0].path : state.curPath;
+  }
+
+  // ── Render All ──
+  function renderAll() {
+    if (!state.snap) return;
+    renderToolbar();
+    renderSidebar();
+    renderExplorer();
+    renderBridgePanel();
+  }
+
+  function renderToolbar() {
+    const cfg = state.snap.config;
+    document.getElementById('btnBack').disabled = state.historyIdx <= 0;
+    document.getElementById('btnFwd').disabled = state.historyIdx >= state.historyStack.length - 1;
+    document.getElementById('btnUp').disabled = !state.curPath || state.curPath === '/';
+    const pinned = cfg.pinned.includes(state.curPath);
+    const btnPin = document.getElementById('btnPin');
+    btnPin.classList.toggle('active', pinned);
+    btnPin.textContent = pinned ? 'Pinned' : 'Pin';
+    document.getElementById('btnHidden').classList.toggle('active', cfg.show_hidden_files);
+    document.getElementById('btnPreview').classList.toggle('active', state.previewOpen);
+  }
+
+  function renderSidebar() {
+    const s = state.snap;
+    const cfg = s.config;
+    let html = '';
+
+    const navBtn = (label, path, badgeHtml = '') => {
+      const act = state.curPath === path ? 'active' : '';
+      return `<button class="sb-item ${act}" data-nav="${esc(path)}" title="${esc(path)}">
+        <span class="sb-item-label">${esc(label)}</span>${badgeHtml}
+      </button>`;
+    };
+
+    // Quick Places
+    html += `<div><div class="sb-section-head"><span>Quick Places</span></div><div class="sb-list">`;
+    for (const q of s.quick_places) html += navBtn(q.name, q.path);
+    html += `</div></div>`;
+
+    // SharePoint & OneDrive
+    html += `<div><div class="sb-section-head"><span>OneDrive & SharePoint</span><span class="pill info">${s.libraries.length}</span></div><div class="sb-list">`;
+    if (s.libraries.length === 0) {
+      html += `<div style="padding:4px 8px;font-size:11.5px;color:var(--muted-soft);">No CloudStorage libraries detected. Watching Downloads.</div>`;
+    } else {
+      for (const lib of s.libraries) {
+        const tag = lib.kind === 'shared' ? '<span class="pill ok">SP</span>' : '<span class="pill info">OD</span>';
+        html += navBtn(lib.name, lib.path, tag);
+      }
+    }
+    html += `</div></div>`;
+
+    // Bridge Endpoints
+    html += `<div><div class="sb-section-head"><span>Bridge Endpoints</span></div><div class="sb-list">`;
+    if (cfg.outbound_folder) {
+      html += navBtn('Outbound Staging', cfg.outbound_folder, '<span class="pill ok">OUT</span>');
+    } else {
+      html += `<button class="sb-item" data-open-settings="folders"><span class="sb-item-label">Configure Outbound…</span><span class="pill warn">SET</span></button>`;
+    }
+    for (const inf of cfg.inbound_folders) {
+      html += navBtn(baseName(inf), inf, '<span class="pill info">IN</span>');
+    }
+    html += `</div></div>`;
+
+    // Projects
+    html += `<div><div class="sb-section-head"><span>Projects</span><button class="btn sm" id="btnNewProjectSb" title="Create new project">+</button></div><div class="sb-list">`;
+    if (cfg.projects_root) html += navBtn('All Projects', cfg.projects_root);
+    for (const proj of s.projects) {
+      html += navBtn(proj, cfg.projects_root.replace(/\/+$/, '') + '/' + proj);
+    }
+    html += `</div></div>`;
+
+    // Pinned
+    if (cfg.pinned.length > 0) {
+      html += `<div><div class="sb-section-head"><span>Pinned</span></div><div class="sb-list">`;
+      for (const p of cfg.pinned) html += navBtn(baseName(p), p);
+      html += `</div></div>`;
+    }
+
+    const container = document.getElementById('sidebarContent');
+    container.innerHTML = html;
+    container.querySelectorAll('[data-nav]').forEach((el) => {
+      el.addEventListener('click', () => navigate(el.dataset.nav));
+    });
+    container.querySelectorAll('[data-open-settings]').forEach((el) => {
+      el.addEventListener('click', () => openSettings(el.dataset.openSettings));
+    });
+    const newProjBtn = document.getElementById('btnNewProjectSb');
+    if (newProjBtn) newProjBtn.addEventListener('click', () => promptNewProject());
+  }
+
+  function renderExplorer() {
+    // Breadcrumbs / Address Bar
+    const crumbsEl = document.getElementById('crumbs');
+    const addrEl = document.getElementById('addressInput');
+    if (state.editingAddress) {
+      crumbsEl.classList.add('hidden');
+      addrEl.classList.remove('hidden');
+    } else {
+      addrEl.classList.add('hidden');
+      crumbsEl.classList.remove('hidden');
+      const parts = (state.curPath || '/').split('/').filter(Boolean);
+      const segs = [{ name: '/', path: '/' }];
+      let acc = '';
+      for (const p of parts) { acc += '/' + p; segs.push({ name: p, path: acc }); }
+      crumbsEl.innerHTML = segs.map((seg, i) => {
+        const last = i === segs.length - 1 ? 'last' : '';
+        const sep = i > 0 ? '<span class="crumb-sep">›</span>' : '';
+        return `${sep}<button class="crumb-btn ${last}" data-crumb="${esc(seg.path)}">${esc(seg.name)}</button>`;
+      }).join('');
+      crumbsEl.querySelectorAll('[data-crumb]').forEach((b) => {
+        b.addEventListener('click', (e) => { e.stopPropagation(); navigate(b.dataset.crumb); });
+      });
+    }
+
+    // Sort headers
+    document.querySelectorAll('#listHead .col-sort').forEach((btn) => {
+      const k = btn.dataset.sort;
+      const act = state.sortKey === k;
+      btn.classList.toggle('active', act);
+      const baseLabel = k === 'name' ? 'Name' : k === 'mtime_ms' ? 'Date Modified' : k === 'ext' ? 'Type' : 'Size';
+      btn.textContent = act ? `${baseLabel} ${state.sortAsc ? '▲' : '▼'}` : baseLabel;
+    });
+
+    // Rows
+    const listEl = document.getElementById('fileList');
+    const rows = getSortedFilteredRows();
+    if (state.dirError) {
+      listEl.innerHTML = `<div class="empty-state error">${esc(state.dirError)}</div>`;
+    } else if (state.loading) {
+      listEl.innerHTML = `<div class="empty-state">Loading directory…</div>`;
+    } else if (rows.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">${state.filter ? 'No matching items in this folder.' : 'This folder is empty.'}</div>`;
+    } else {
+      listEl.innerHTML = rows.map((r, i) => {
+        const sel = state.selected.has(r.path) ? 'selected' : '';
+        const ico = fileIconInfo(r.ext, r.is_dir);
+        const spWarn = r.sharepoint_warning
+          ? `<span class="pill warn" title="${esc(r.sharepoint_warning)} (Auto-sanitized on Stage)">SP!</span>`
+          : '';
+        const typeLbl = r.is_dir ? 'Folder' : (r.ext ? r.ext.toUpperCase() : 'File');
+        return `<div class="file-row ${sel}" data-idx="${i}" data-path="${esc(r.path)}" title="${esc(r.path)}">
+          <div class="file-name-cell">
+            <span class="f-ico ${ico.cls}">${ico.txt}</span>
+            <span class="file-name-text">${esc(r.name)}</span>
+            ${spWarn}
+          </div>
+          <span class="file-meta">${formatDate(r.mtime_ms)}</span>
+          <span class="file-meta">${esc(typeLbl)}</span>
+          <span class="file-size">${formatSize(r.size, r.is_dir)}</span>
+        </div>`;
+      }).join('');
+
+      listEl.querySelectorAll('.file-row').forEach((rowEl) => {
+        const idx = Number(rowEl.dataset.idx);
+        const entry = rows[idx];
+        rowEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (e.shiftKey) {
+            const [a, b] = [Math.min(state.anchor, idx), Math.max(state.anchor, idx)];
+            state.selected = new Set(rows.slice(a, b + 1).map((x) => x.path));
+          } else if (e.metaKey || e.ctrlKey) {
+            const next = new Set(state.selected);
+            if (next.has(entry.path)) next.delete(entry.path);
+            else next.add(entry.path);
+            state.selected = next;
+            state.anchor = idx;
+          } else {
+            state.selected = new Set([entry.path]);
+            state.anchor = idx;
+          }
+          state.cursor = idx;
+          renderAll();
+          if (state.previewOpen && !entry.is_dir) loadPreview(entry.path);
+        });
+        rowEl.addEventListener('dblclick', () => openEntry(entry));
+        rowEl.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!state.selected.has(entry.path)) {
+            state.selected = new Set([entry.path]);
+            state.cursor = idx;
+            renderAll();
+          }
+          openContextMenu(entry, e.clientX, e.clientY);
+        });
+      });
+    }
+
+    // Status bar
+    const selCount = state.selected.size;
+    document.getElementById('statusCounts').textContent =
+      `${rows.length} item${rows.length === 1 ? '' : 's'}${selCount ? ` · ${selCount} selected` : ''}`;
+    document.getElementById('statusTargetPath').textContent = targetPath();
+    if (state.snap) {
+      const nIn = state.snap.config.inbound_folders.length;
+      const nPipe = state.snap.active_pipelines_count;
+      const nRule = state.snap.active_rules_count;
+      document.getElementById('statusBridgePill').textContent =
+        `Watching ${nIn} · ${nRule} rules · ${nPipe} pipelines`;
+    }
+
+    // Preview drawer visibility
+    document.getElementById('previewDrawer').classList.toggle('hidden', !state.previewOpen);
+  }
+
+  function renderBridgePanel() {
+    const s = state.snap;
+    const cfg = s.config;
+
+    // Badges
+    const bInbox = document.getElementById('badgeInbox');
+    bInbox.textContent = String(s.pending_count);
+    bInbox.classList.toggle('hidden', s.pending_count === 0);
+
+    const bPipes = document.getElementById('badgePipes');
+    bPipes.textContent = String(s.active_pipelines_count);
+    bPipes.classList.toggle('hidden', s.active_pipelines_count === 0);
+
+    const bDep = document.getElementById('badgeDeployed');
+    bDep.textContent = String(s.deployed_count);
+    bDep.classList.toggle('hidden', s.deployed_count === 0);
+
+    document.querySelectorAll('.btab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.btab === state.bridgeTab);
+    });
+
+    const sub = document.getElementById('bridgeSubhead');
+    const body = document.getElementById('bridgeBody');
+
+    if (state.bridgeTab === 'inbox') {
+      sub.innerHTML = `
+        <span>Watching <strong>${cfg.inbound_folders.length}</strong> folder(s) · <strong>${s.active_rules_count}</strong> auto-rules</span>
+        <button class="btn sm" id="btnScanNow">Scan Now</button>
+      `;
+      document.getElementById('btnScanNow').addEventListener('click', () => postIpc({ cmd: 'scan_inbox_now' }));
+
+      if (s.inbox.length === 0) {
+        body.innerHTML = `<div class="inbox-empty">
+          <strong>Inbox Clear</strong><br><br>
+          New exports synced from Windows via SharePoint / OneDrive (or saved to Downloads) appear here automatically.<br><br>
+          <button class="btn sm" id="btnConfigRulesEmpty">Configure Auto-Route Rules</button>
+        </div>`;
+        document.getElementById('btnConfigRulesEmpty').addEventListener('click', () => openSettings('automation'));
+      } else {
+        body.innerHTML = s.inbox.map((item) => {
+          const remembered = cfg.last_project_by_source[item.source] || s.projects[0] || '';
+          const chosen = state.inboxProjectChoices[item.path] ?? remembered;
+          const ico = fileIconInfo(item.name.split('.').pop() || '', false);
+          const projOptions = s.projects.map((p) =>
+            `<option value="${esc(p)}" ${p === chosen ? 'selected' : ''}>${esc(p)}</option>`
+          ).join('');
+          const rulePill = item.matched_rule ? `<span class="pill info">${esc(item.matched_rule)}</span>` : '';
+          return `<div class="glass-card" data-inbox-path="${esc(item.path)}">
+            <div class="card-row">
+              <span class="f-ico ${ico.cls}">${ico.txt}</span>
+              <span class="card-title" title="${esc(item.path)}">${esc(item.name)}</span>
+              <button class="btn sm icon-only" data-dismiss="${esc(item.path)}" title="Dismiss (keeps file where it is)">×</button>
+            </div>
+            <div class="card-meta">
+              <button class="link-btn" data-jump-src="${esc(item.source)}">${esc(baseName(item.source))}</button>
+              <span>·</span><span>${formatSize(item.size, false)}</span>
+              <span>·</span><span>${timeAgo(item.detected_at_ms)}</span>
+              ${rulePill}
+            </div>
+            <div class="card-row">
+              <select class="select-sm" style="flex:1;min-width:0;" data-proj-select="${esc(item.path)}">
+                ${!chosen ? '<option value="">Choose project…</option>' : ''}
+                ${projOptions}
+                <option value="__new__">+ New project…</option>
+              </select>
+              <button class="btn sm" data-route-move="${esc(item.path)}" ${!chosen ? 'disabled' : ''}>Move</button>
+              <button class="btn sm primary" data-route-claude="${esc(item.path)}" ${!chosen ? 'disabled' : ''}>+ Claude</button>
+            </div>
+          </div>`;
+        }).join('');
+
+        body.querySelectorAll('[data-jump-src]').forEach((b) => {
+          b.addEventListener('click', () => navigate(b.dataset.jumpSrc));
+        });
+        body.querySelectorAll('[data-dismiss]').forEach((b) => {
+          b.addEventListener('click', () => postIpc({ cmd: 'dismiss_inbox', path: b.dataset.dismiss }));
+        });
+        body.querySelectorAll('[data-proj-select]').forEach((sel) => {
+          sel.addEventListener('change', async () => {
+            const p = sel.dataset.projSelect;
+            if (sel.value === '__new__') {
+              const name = await promptNewProject();
+              if (name) {
+                state.inboxProjectChoices[p] = name;
+                renderBridgePanel();
+              } else {
+                renderBridgePanel();
+              }
+              return;
+            }
+            state.inboxProjectChoices[p] = sel.value;
+            renderBridgePanel();
+          });
+        });
+        body.querySelectorAll('[data-route-move]').forEach((b) => {
+          b.addEventListener('click', () => doRouteInbox(b.dataset.routeMove, false));
+        });
+        body.querySelectorAll('[data-route-claude]').forEach((b) => {
+          b.addEventListener('click', () => doRouteInbox(b.dataset.routeClaude, true));
+        });
+      }
+    } else if (state.bridgeTab === 'outbox') {
+      sub.innerHTML = `
+        <span>Mac → SharePoint → Windows → Server</span>
+        <button class="btn sm emerald" id="btnRunAllPipes">Sync All</button>
+      `;
+      document.getElementById('btnRunAllPipes').addEventListener('click', () => postIpc({ cmd: 'run_all_pipelines' }));
+
+      const targets = cfg.server_targets;
+      const curTarget = targets.find((t) => t.id === state.quickStageTargetId) || targets[0];
+      const selItems = selectedEntries();
+      const selSummary = selItems.length > 0
+        ? `${selItems.length} selected item${selItems.length === 1 ? '' : 's'}`
+        : `Current folder (${baseName(state.curPath)})`;
+
+      const targetOpts = targets.map((t) =>
+        `<option value="${esc(t.id)}" ${curTarget && t.id === curTarget.id ? 'selected' : ''}>${esc(t.name)} (${esc(t.subfolder)})</option>`
+      ).join('');
+
+      let outHtml = `<div class="glass-card">
+        <div class="card-row">
+          <span class="card-title">Quick Stage to SharePoint</span>
+          <span class="pill ok">SHA-256 + PS1</span>
+        </div>
+        <div class="card-meta">Source: <strong>${esc(selSummary)}</strong></div>
+        <div class="field">
+          <label style="font-size:11px;color:var(--muted);">Target Server Profile</label>
+          <select class="select-sm" id="qsTarget">${targetOpts}</select>
+        </div>
+        <div class="grid-2" style="gap:6px;">
+          <select class="select-sm" id="qsPkg">
+            <option value="" ${!state.quickStagePackage ? 'selected' : ''}>Default (${curTarget ? curTarget.package_mode : 'raw'})</option>
+            <option value="raw" ${state.quickStagePackage === 'raw' ? 'selected' : ''}>Raw Files</option>
+            <option value="zip_bundle" ${state.quickStagePackage === 'zip_bundle' ? 'selected' : ''}>ZIP Bundle</option>
+            <option value="latest_mirror" ${state.quickStagePackage === 'latest_mirror' ? 'selected' : ''}>Latest Mirror</option>
+          </select>
+          <button class="btn primary" id="btnQuickStageNow">Stage Now</button>
+        </div>
+        ${!cfg.outbound_folder ? `<div class="card-meta" style="color:var(--warn-ink);">Outbound SharePoint folder not set yet. <button class="link-btn" id="btnSetOutQuick">Set in Settings</button></div>` : `<div class="card-meta">Drops <code style="font-size:10px;">deploy_to_server.ps1</code> + <code style="font-size:10px;">RUN_DEPLOY.bat</code> for airtight Windows PC handoff.</div>`}
+      </div>`;
+
+      // Pipelines List
+      outHtml += `<div class="card-row" style="padding:2px 2px 0;">
+        <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted-soft);flex:1;">Auto-Sync Watch Pipelines</span>
+        <button class="btn sm" id="btnManagePipes">+ Configure</button>
+      </div>`;
+
+      if (cfg.auto_sync_pipelines.length === 0) {
+        outHtml += `<div class="inbox-empty">
+          No automated Mac → SharePoint pipelines yet.<br><br>
+          Point a pipeline at any build/output folder on your Mac to auto-push changed files to SharePoint with Windows deploy scripts.
+        </div>`;
+      } else {
+        for (const p of cfg.auto_sync_pipelines) {
+          const tgt = targets.find((t) => t.id === p.target_id);
+          outHtml += `<div class="glass-card">
+            <div class="card-row">
+              <span class="card-title" title="${esc(p.local_source)}">${esc(p.name)}</span>
+              <label class="switch" title="Enable/Disable real-time auto-sync">
+                <input type="checkbox" data-pipe-toggle="${esc(p.id)}" ${p.enabled ? 'checked' : ''}>
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="card-meta">
+              <span class="mono" style="font-size:10.5px;">${esc(baseName(p.local_source))}</span>
+              <span>→</span>
+              <span class="pill info">${esc(tgt ? tgt.name : p.target_id)}</span>
+              <span class="pill">${esc(p.file_filter || '*')}</span>
+            </div>
+            <div class="card-row">
+              <span style="font-size:11px;color:var(--muted);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(p.last_status)}">${esc(p.last_status || 'Idle')}${p.last_run_ms ? ' · ' + timeAgo(p.last_run_ms) : ''}</span>
+              <button class="btn sm" data-pipe-run="${esc(p.id)}">Sync Now</button>
+            </div>
+          </div>`;
+        }
+      }
+
+      body.innerHTML = outHtml;
+      document.getElementById('qsTarget').addEventListener('change', (e) => {
+        state.quickStageTargetId = e.target.value;
+        renderBridgePanel();
+      });
+      document.getElementById('qsPkg').addEventListener('change', (e) => {
+        state.quickStagePackage = e.target.value;
+      });
+      document.getElementById('btnQuickStageNow').addEventListener('click', () => {
+        const paths = selectedEntries().length > 0 ? selectedEntries().map((e) => e.path) : [state.curPath];
+        doStage(paths, state.quickStageTargetId, null, state.quickStagePackage || null);
+      });
+      const setOutQ = document.getElementById('btnSetOutQuick');
+      if (setOutQ) setOutQ.addEventListener('click', () => openSettings('folders'));
+      document.getElementById('btnManagePipes').addEventListener('click', () => openSettings('automation'));
+      body.querySelectorAll('[data-pipe-toggle]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          postIpc({ cmd: 'toggle_pipeline', pipeline_id: chk.dataset.pipeToggle, enabled: chk.checked });
+        });
+      });
+      body.querySelectorAll('[data-pipe-run]').forEach((b) => {
+        b.addEventListener('click', () => postIpc({ cmd: 'run_pipeline_now', pipeline_id: b.dataset.pipeRun }));
+      });
+    } else {
+      // Ledger Tab
+      sub.innerHTML = `
+        <span>${s.history.length} transfer record(s)</span>
+        <div class="tb-group">
+          <button class="btn sm" id="btnCheckReceipts">Check Receipts</button>
+          <button class="btn sm" id="btnClearHist">Clear</button>
+        </div>
+      `;
+      document.getElementById('btnCheckReceipts').addEventListener('click', () => postIpc({ cmd: 'scan_receipts_now' }));
+      document.getElementById('btnClearHist').addEventListener('click', () => postIpc({ cmd: 'clear_history' }));
+
+      if (s.history.length === 0) {
+        body.innerHTML = `<div class="inbox-empty">
+          No transfers logged yet.<br><br>
+          Inbound routes, Outbound SharePoint stagings, and Windows Server Deployment Receipts (<code style="font-size:10.5px;">DEPLOY_RECEIPT.json</code>) are tracked here.
+        </div>`;
+      } else {
+        body.innerHTML = s.history.map((rec) => {
+          const dirPill = rec.direction === 'inbound'
+            ? '<span class="pill info">IN</span>'
+            : '<span class="pill">OUT</span>';
+          const autoPill = rec.auto_triggered ? '<span class="pill warn">AUTO</span>' : '';
+          let statusPill = '<span class="pill info">STAGED</span>';
+          if (rec.status === 'deployed_to_server') statusPill = '<span class="pill ok">DEPLOYED ✓</span>';
+          else if (rec.status === 'routed') statusPill = '<span class="pill ok">ROUTED</span>';
+          else if (rec.status === 'failed') statusPill = '<span class="pill danger">FAILED</span>';
+
+          const receiptLine = rec.status === 'deployed_to_server'
+            ? `<div class="card-meta" style="color:var(--ok-ink);">✓ Confirmed by ${esc(rec.receipt_host || 'Windows')} · ${timeAgo(rec.deployed_at_ms)}</div>`
+            : '';
+          return `<div class="glass-card">
+            <div class="card-row">
+              ${dirPill}${autoPill}
+              <span class="card-title" title="${esc(rec.title)}">${esc(rec.title)}</span>
+              ${statusPill}
+            </div>
+            <div class="card-meta">
+              <span class="mono" style="font-size:10px;">${esc(rec.id)}</span>
+              <span>·</span><span>${timeAgo(rec.created_at_ms)}</span>
+              ${rec.sha256_summary ? `<span>·</span><span>${esc(rec.sha256_summary)}</span>` : ''}
+            </div>
+            ${receiptLine}
+            <div class="card-row">
+              <button class="link-btn" data-nav-dest="${esc(rec.dest_dir)}" title="${esc(rec.dest_dir)}">Open Folder</button>
+              <span style="flex:1;"></span>
+              <button class="btn sm" data-rev-dest="${esc(rec.dest_dir)}">Finder</button>
+            </div>
+          </div>`;
+        }).join('');
+
+        body.querySelectorAll('[data-nav-dest]').forEach((b) => {
+          b.addEventListener('click', () => navigate(b.dataset.navDest));
+        });
+        body.querySelectorAll('[data-rev-dest]').forEach((b) => {
+          b.addEventListener('click', () => postIpc({ cmd: 'reveal_in_finder', path: b.dataset.revDest }));
+        });
+      }
+    }
+  }
+
+  // ── Actions ──
+  function openEntry(entry) {
+    if (entry.is_dir) navigate(entry.path);
+    else postIpc({ cmd: 'open_default', path: entry.path });
+  }
+
+  function copyPathAction() {
+    const sel = selectedEntries();
+    const txt = sel.length > 1 ? sel.map((e) => e.path).join('\n') : targetPath();
+    postIpc({ cmd: 'copy_text', text: txt });
+    showToast(`Copied: ${txt.length > 72 ? '…' + txt.slice(-69) : txt}`, 'info');
+  }
+
+  function copyCdAction() {
+    const dir = targetDir();
+    const cmd = `cd '${dir.replace(/'/g, "'\\''")}'`;
+    postIpc({ cmd: 'copy_text', text: cmd });
+    showToast(`Copied: ${cmd}`, 'info');
+  }
+
+  async function loadPreview(path) {
+    state.previewOpen = true;
+    document.getElementById('previewDrawer').classList.remove('hidden');
+    document.getElementById('previewName').textContent = baseName(path);
+    document.getElementById('previewBody').textContent = 'Loading preview…';
+    try {
+      const prev = await callIpc('preview_file', { path });
+      state.previewData = prev;
+      document.getElementById('previewName').textContent = prev.name;
+      document.getElementById('previewMeta').textContent = `${formatSize(prev.size, false)}${prev.truncated ? ' (first 64 KB)' : ''}`;
+      document.getElementById('previewHash').textContent = prev.sha256 ? `SHA-256: ${prev.sha256}` : '';
+      document.getElementById('previewBody').textContent = prev.is_binary
+        ? '[Binary file — SHA-256 digest computed above]'
+        : (prev.text || '[Empty file]');
+    } catch (err) {
+      document.getElementById('previewBody').textContent = 'Preview error: ' + err.message;
+    }
+  }
+
+  async function doRouteInbox(itemPath, openClaude) {
+    const item = state.snap.inbox.find((i) => i.path === itemPath);
+    if (!item) return;
+    const project = state.inboxProjectChoices[itemPath]
+      || state.snap.config.last_project_by_source[item.source]
+      || state.snap.projects[0];
+    if (!project) {
+      showToast('Select or create a project first', 'error');
+      return;
+    }
+    try {
+      await callIpc('route_inbox', { path: itemPath, project, subfolder: 'data', open_claude: openClaude });
+      if (state.curPath === item.source || state.curPath.startsWith(state.snap.config.projects_root)) {
+        await loadCurDir();
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function doStage(paths, targetId, customSubfolder, packageMode) {
+    if (!state.snap.config.outbound_folder) {
+      showToast('Set your Outbound SharePoint/OneDrive folder in Settings first', 'error');
+      openSettings('folders');
+      return;
+    }
+    try {
+      await callIpc('stage_to_sharepoint', {
+        paths,
+        target_id: targetId || null,
+        custom_subfolder: customSubfolder || null,
+        package_mode: packageMode || null,
+      });
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  // ── Prompt Dialogs ──
+  function openPrompt({ title, label, placeholder = '', initial = '', okLabel = 'OK' }) {
+    return new Promise((resolve) => {
+      const wrap = document.getElementById('promptModal');
+      wrap.innerHTML = `<div class="modal sm" role="dialog">
+        <div class="modal-head"><h2>${esc(title)}</h2><button class="btn sm icon-only" id="pmClose">×</button></div>
+        <div class="modal-body">
+          <div class="field">
+            ${label ? `<label>${esc(label)}</label>` : ''}
+            <input class="input-sm" id="pmInput" value="${esc(initial)}" placeholder="${esc(placeholder)}" spellcheck="false">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="pmCancel">Cancel</button>
+          <button class="btn primary" id="pmOk">${esc(okLabel)}</button>
+        </div>
+      </div>`;
+      wrap.classList.remove('hidden');
+      const inp = document.getElementById('pmInput');
+      inp.focus();
+      inp.select();
+      const done = (v) => { wrap.classList.add('hidden'); wrap.innerHTML = ''; resolve(v); };
+      document.getElementById('pmClose').onclick = () => done(null);
+      document.getElementById('pmCancel').onclick = () => done(null);
+      document.getElementById('pmOk').onclick = () => done(inp.value.trim() || null);
+      inp.onkeydown = (e) => {
+        if (e.key === 'Enter') done(inp.value.trim() || null);
+        else if (e.key === 'Escape') done(null);
+      };
+    });
+  }
+
+  async function promptNewFolder() {
+    const name = await openPrompt({ title: 'New Folder', label: 'Folder name', placeholder: 'e.g. exports', okLabel: 'Create' });
+    if (!name) return;
+    try {
+      const created = await callIpc('create_folder', { parent: state.curPath, name });
+      await loadCurDir();
+      state.selected = new Set([created]);
+      renderAll();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function promptNewProject() {
+    const name = await openPrompt({ title: 'New Project', label: 'Project folder name', placeholder: 'e.g. Q4-Reconciliation', okLabel: 'Create' });
+    if (!name) return null;
+    try {
+      const created = await callIpc('create_folder', { parent: state.snap.config.projects_root, name });
+      postIpc({ cmd: 'refresh_all' });
+      return baseName(created);
+    } catch (err) {
+      showToast(err.message, 'error');
+      return null;
+    }
+  }
+
+  async function promptStageSelected() {
+    if (!state.snap.config.outbound_folder) {
+      showToast('Configure your Outbound SharePoint/OneDrive folder first', 'error');
+      openSettings('folders');
+      return;
+    }
+    const paths = selectedEntries().length > 0 ? selectedEntries().map((e) => e.path) : [state.curPath];
+    const targets = state.snap.config.server_targets;
+    const wrap = document.getElementById('promptModal');
+    const opts = targets.map((t) => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.subfolder)} · ${esc(t.transfer_method)})</option>`).join('');
+
+    wrap.innerHTML = `<div class="modal sm" role="dialog">
+      <div class="modal-head"><h2>Stage ${paths.length} item${paths.length === 1 ? '' : 's'} to SharePoint</h2><button class="btn sm icon-only" id="stClose">×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Target Server Profile</label>
+          <select class="select-sm" id="stTarget">${opts}</select>
+        </div>
+        <div class="field">
+          <label>Subfolder Override (optional)</label>
+          <input class="input-sm" id="stSub" placeholder="Leave blank to use profile's subfolder">
+        </div>
+        <div class="field">
+          <label>Packaging Mode</label>
+          <select class="select-sm" id="stPkg">
+            <option value="">Use profile default</option>
+            <option value="raw">Raw Files (sanitized for SharePoint)</option>
+            <option value="zip_bundle">Single ZIP Bundle (best for many files/folders)</option>
+            <option value="latest_mirror">Latest Mirror (overwrite in /latest)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="stCancel">Cancel</button>
+        <button class="btn primary" id="stGo">Stage to SharePoint</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+    const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+    document.getElementById('stClose').onclick = close;
+    document.getElementById('stCancel').onclick = close;
+    document.getElementById('stGo').onclick = async () => {
+      const tid = document.getElementById('stTarget').value;
+      const sub = document.getElementById('stSub').value.trim() || null;
+      const pkg = document.getElementById('stPkg').value || null;
+      close();
+      await doStage(paths, tid, sub, pkg);
+    };
+  }
+
+  // ── Context Menu ──
+  function openContextMenu(entry, x, y) {
+    const menu = document.getElementById('ctxMenu');
+    const dir = entry && entry.is_dir ? entry.path : state.curPath;
+    const p = entry ? entry.path : state.curPath;
+    const items = [
+      { label: entry ? (entry.is_dir ? 'Open Folder' : 'Open with Default App') : 'Refresh Folder', act: () => entry ? openEntry(entry) : loadCurDir() },
+      ...(entry && !entry.is_dir ? [{ label: 'Quick Preview & SHA-256', kbd: 'Space', act: () => loadPreview(entry.path) }] : []),
+      { sep: true },
+      { label: 'Copy Path', kbd: '⌘⇧C', act: () => { postIpc({ cmd: 'copy_text', text: p }); showToast('Copied path'); } },
+      { label: 'Copy cd Command', act: () => { postIpc({ cmd: 'copy_text', text: `cd '${dir.replace(/'/g, "'\\''")}'` }); showToast('Copied cd command'); } },
+      { sep: true },
+      { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir }) },
+      { label: 'Open in Claude Code', act: () => postIpc({ cmd: 'open_claude', dir }) },
+      { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path: p }) },
+      { sep: true },
+      { label: 'Send to SharePoint Staging…', kbd: '⌘⇧S', act: () => promptStageSelected() },
+      { label: 'New Folder…', kbd: '⌘⇧N', act: () => promptNewFolder() },
+      ...(entry ? [
+        { sep: true },
+        { label: 'Rename…', act: async () => {
+          const nn = await openPrompt({ title: 'Rename', initial: entry.name, okLabel: 'Rename' });
+          if (nn && nn !== entry.name) {
+            try { await callIpc('rename_entry', { path: entry.path, new_name: nn }); await loadCurDir(); }
+            catch (e) { showToast(e.message, 'error'); }
+          }
+        }},
+        { label: 'Move to Trash', danger: true, act: async () => {
+          const targets = state.selected.size > 0 ? Array.from(state.selected) : [entry.path];
+          try { await callIpc('trash_entries', { paths: targets }); await loadCurDir(); }
+          catch (e) { showToast(e.message, 'error'); }
+        }}
+      ] : []),
+    ];
+
+    menu.innerHTML = items.map((it, idx) => it.sep
+      ? '<div class="ctx-sep"></div>'
+      : `<button class="ctx-item ${it.danger ? 'danger' : ''}" data-cidx="${idx}"><span>${esc(it.label)}</span>${it.kbd ? `<span class="ctx-kbd">${esc(it.kbd)}</span>` : ''}</button>`
+    ).join('');
+
+    menu.classList.remove('hidden');
+    const mw = menu.offsetWidth || 220;
+    const mh = menu.offsetHeight || 280;
+    menu.style.left = Math.min(x, window.innerWidth - mw - 10) + 'px';
+    menu.style.top = Math.min(y, window.innerHeight - mh - 10) + 'px';
+
+    menu.querySelectorAll('[data-cidx]').forEach((b) => {
+      b.onclick = () => {
+        menu.classList.add('hidden');
+        items[Number(b.dataset.cidx)].act();
+      };
+    });
+  }
+
+  document.addEventListener('click', () => document.getElementById('ctxMenu').classList.add('hidden'));
+
+  // ── Settings & Automation Modal ──
+  function openSettings(tab = 'folders') {
+    state.settingsOpen = true;
+    state.settingsTab = tab;
+    state.settingsDraft = JSON.parse(JSON.stringify(state.snap.config));
+    renderSettingsModal();
+  }
+
+  function closeSettings() {
+    state.settingsOpen = false;
+    state.settingsDraft = null;
+    const wrap = document.getElementById('settingsModal');
+    wrap.classList.add('hidden');
+    wrap.innerHTML = '';
+  }
+
+  function renderSettingsModal() {
+    const wrap = document.getElementById('settingsModal');
+    if (!state.settingsOpen || !state.settingsDraft) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    const d = state.settingsDraft;
+    const firstRun = !state.snap.config.setup_done;
+    const sharedLibs = state.snap.libraries.filter((l) => l.kind === 'shared');
+    const personalLibs = state.snap.libraries.filter((l) => l.kind === 'personal');
+
+    let bodyHtml = '';
+
+    if (state.settingsTab === 'folders') {
+      bodyHtml = `
+        ${firstRun ? `<div class="glass-card"><div class="card-meta" style="color:var(--ink);"><strong>Welcome to MacFiles!</strong> Point MacFiles at your OneDrive-synced SharePoint library for airtight two-way transfers between your Mac, Windows PC, and target servers.</div></div>` : ''}
+        <div class="field">
+          <label>Watched Inbound Folders (Windows → SharePoint → Mac)</label>
+          <div class="hint">Folders monitored for new CSV/Excel/JSON/archive exports. Outbound folder is automatically excluded to prevent loops.</div>
+          <ul class="path-list">
+            ${d.inbound_folders.map((p, i) => `<li class="path-row"><code class="path-code" title="${esc(p)}">${esc(p)}</code><button class="btn sm icon-only" data-rm-in="${i}">×</button></li>`).join('')}
+          </ul>
+          <div class="chip-row">
+            <button class="btn sm" id="stAddInbound">+ Choose Folder…</button>
+            ${sharedLibs.filter((l) => !d.inbound_folders.includes(l.path)).map((l) =>
+              `<button class="btn sm" data-add-in="${esc(l.path)}">+ SP: ${esc(l.name)}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Projects Root Folder</label>
+          <div class="hint">Inbound files route into <code>&lt;Projects&gt;/&lt;project&gt;/data/</code>.</div>
+          <div class="path-row">
+            <code class="path-code" title="${esc(d.projects_root)}">${esc(d.projects_root || '(not set)')}</code>
+            <button class="btn sm" id="stPickProjects">Choose…</button>
+          </div>
+          <div class="chip-row">
+            ${personalLibs.map((l) => `<button class="btn sm" data-set-proj="${esc(l.path + '/Projects')}">Use OneDrive (${esc(l.name)}/Projects)</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Outbound Staging Folder (Mac → SharePoint → Windows PC → Server)</label>
+          <div class="hint">Pick a folder inside your synced SharePoint / OneDrive library. MacFiles stages files + SHA-256 manifests + Windows deploy scripts here.</div>
+          <div class="path-row">
+            <code class="path-code" title="${esc(d.outbound_folder)}">${esc(d.outbound_folder || '(not set)')}</code>
+            <button class="btn sm" id="stPickOutbound">Choose…</button>
+          </div>
+          <div class="chip-row">
+            ${sharedLibs.map((l) => `<button class="btn sm" data-set-out="${esc(l.path + '/Outbound')}">Use ${esc(l.name)}/Outbound</button>`).join('')}
+            ${personalLibs.map((l) => `<button class="btn sm" data-set-out="${esc(l.path + '/Outbound')}">Use ${esc(l.name)}/Outbound</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="field">
+            <label>Watch Extensions</label>
+            <input class="input-sm" id="stExts" value="${esc(d.watch_extensions.join(', '))}">
+          </div>
+          <div class="field">
+            <label>Conflict Policy</label>
+            <select class="select-sm" id="stConflict">
+              <option value="rename" ${d.conflict_policy === 'rename' ? 'selected' : ''}>Rename (2)</option>
+              <option value="overwrite" ${d.conflict_policy === 'overwrite' ? 'selected' : ''}>Overwrite</option>
+              <option value="skip" ${d.conflict_policy === 'skip' ? 'selected' : ''}>Skip Existing</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Write Settle (ms)</label>
+            <input class="input-sm" id="stSettle" type="number" min="400" max="15000" step="100" value="${d.stability_ms}">
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="toggle-row">
+            <div><strong style="font-size:12px;">Watch Subfolders Recursively</strong><div class="hint">Catch files dropped in nested SharePoint folders</div></div>
+            <label class="switch"><input type="checkbox" id="stRec" ${d.watch_recursive ? 'checked' : ''}><span class="switch-track"></span></label>
+          </div>
+          <div class="toggle-row">
+            <div><strong style="font-size:12px;">Auto-Sanitize SharePoint Names</strong><div class="hint">Fix Windows/SharePoint illegal chars (: * ? &lt; &gt; |)</div></div>
+            <label class="switch"><input type="checkbox" id="stSanitize" ${d.sanitize_sharepoint_names ? 'checked' : ''}><span class="switch-track"></span></label>
+          </div>
+        </div>
+      `;
+    } else if (state.settingsTab === 'targets') {
+      bodyHtml = `
+        <div class="card-row">
+          <div class="hint" style="flex:1;">Define target servers for your Windows PC handoff. MacFiles generates <code>SHA256SUMS.txt</code>, <code>MACFILES_MANIFEST.json</code>, and <code>deploy_to_server.ps1</code> + <code>RUN_DEPLOY.bat</code> so Windows can verify &amp; push to servers with zero install!</div>
+          <button class="btn sm primary" id="stAddTarget">+ Add Server Target</button>
+        </div>
+        ${d.server_targets.map((t, i) => `
+          <div class="edit-card" data-tidx="${i}">
+            <div class="card-row">
+              <strong style="font-size:12.5px;flex:1;">Target #${i + 1}: ${esc(t.name)}</strong>
+              ${d.server_targets.length > 1 ? `<button class="btn sm danger" data-rm-target="${i}">Remove</button>` : ''}
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Profile Name</label><input class="input-sm" data-tf="name" value="${esc(t.name)}"></div>
+              <div class="field"><label>SharePoint Subfolder</label><input class="input-sm" data-tf="subfolder" value="${esc(t.subfolder)}"></div>
+              <div class="field"><label>Transfer Method (on Windows)</label>
+                <select class="select-sm" data-tf="transfer_method">
+                  <option value="scp" ${t.transfer_method === 'scp' ? 'selected' : ''}>OpenSSH SCP</option>
+                  <option value="robocopy" ${t.transfer_method === 'robocopy' ? 'selected' : ''}>Robocopy (SMB/UNC)</option>
+                  <option value="powershell_copy" ${t.transfer_method === 'powershell_copy' ? 'selected' : ''}>PowerShell Copy-Item</option>
+                  <option value="manual" ${t.transfer_method === 'manual' ? 'selected' : ''}>Verified Manual Copy</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Server Host / IP</label><input class="input-sm" data-tf="server_host" placeholder="10.20.30.40" value="${esc(t.server_host)}"></div>
+              <div class="field"><label>SSH User (SCP)</label><input class="input-sm" data-tf="server_user" placeholder="deploy" value="${esc(t.server_user)}"></div>
+              <div class="field"><label>Remote Server Path</label><input class="input-sm" data-tf="remote_path" placeholder="/opt/app or \\\\SRV\\Share" value="${esc(t.remote_path)}"></div>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Packaging Mode</label>
+                <select class="select-sm" data-tf="package_mode">
+                  <option value="raw" ${t.package_mode === 'raw' ? 'selected' : ''}>Raw Files</option>
+                  <option value="zip_bundle" ${t.package_mode === 'zip_bundle' ? 'selected' : ''}>ZIP Bundle</option>
+                  <option value="latest_mirror" ${t.package_mode === 'latest_mirror' ? 'selected' : ''}>Latest Mirror</option>
+                </select>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;">
+                <input type="checkbox" data-tf-bool="generate_windows_script" ${t.generate_windows_script ? 'checked' : ''}> Generate Windows .ps1/.bat
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;">
+                <input type="checkbox" data-tf-bool="use_date_subfolder" ${t.use_date_subfolder ? 'checked' : ''}> Date Subfolder (YYYY-MM-DD)
+              </label>
+            </div>
+          </div>
+        `).join('')}
+      `;
+    } else if (state.settingsTab === 'automation') {
+      const targetOpts = (selId) => d.server_targets.map((t) =>
+        `<option value="${esc(t.id)}" ${t.id === selId ? 'selected' : ''}>${esc(t.name)}</option>`
+      ).join('');
+
+      bodyHtml = `
+        <div class="card-row">
+          <div style="flex:1;"><strong style="font-size:13px;">Outbound Auto-Sync Pipelines (Mac → SharePoint)</strong><div class="hint">Automatically push changed files from local Mac build/export folders straight to SharePoint Staging.</div></div>
+          <button class="btn sm emerald" id="stAddPipe">+ Add Pipeline</button>
+        </div>
+        ${d.auto_sync_pipelines.length === 0 ? '<div class="hint">No outbound pipelines configured yet.</div>' : d.auto_sync_pipelines.map((p, i) => `
+          <div class="edit-card" data-pidx="${i}">
+            <div class="card-row">
+              <label class="switch"><input type="checkbox" data-pf-bool="enabled" ${p.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
+              <input class="input-sm" style="flex:1;" data-pf="name" value="${esc(p.name)}" placeholder="Pipeline name">
+              <button class="btn sm danger" data-rm-pipe="${i}">Remove</button>
+            </div>
+            <div class="path-row">
+              <code class="path-code">${esc(p.local_source || '(Choose local Mac folder)')}</code>
+              <button class="btn sm" data-pick-pipe-src="${i}">Choose…</button>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Target Server</label><select class="select-sm" data-pf="target_id">${targetOpts(p.target_id)}</select></div>
+              <div class="field"><label>File Glob Filter</label><input class="input-sm" data-pf="file_filter" value="${esc(p.file_filter)}" placeholder="* or *.zip,*.sql"></div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;">
+                <input type="checkbox" data-pf-bool="watch_recursive" ${p.watch_recursive ? 'checked' : ''}> Recursive
+              </label>
+            </div>
+          </div>
+        `).join('')}
+
+        <div style="height:1px;background:var(--line);margin:4px 0;"></div>
+
+        <div class="card-row">
+          <div style="flex:1;"><strong style="font-size:13px;">Inbound Auto-Route Rules (SharePoint → Mac Projects)</strong><div class="hint">Automatically move/copy matching incoming files into a project folder without manual clicking.</div></div>
+          <button class="btn sm primary" id="stAddRule">+ Add Rule</button>
+        </div>
+        ${d.auto_route_rules.length === 0 ? '<div class="hint">No inbound auto-route rules configured yet.</div>' : d.auto_route_rules.map((r, i) => `
+          <div class="edit-card" data-ridx="${i}">
+            <div class="card-row">
+              <label class="switch"><input type="checkbox" data-rf-bool="enabled" ${r.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
+              <input class="input-sm" style="flex:1;" data-rf="name" value="${esc(r.name)}" placeholder="Rule name">
+              <button class="btn sm danger" data-rm-rule="${i}">Remove</button>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Filename Glob</label><input class="input-sm" data-rf="pattern" value="${esc(r.pattern)}" placeholder="sales_*.csv,*.xlsx"></div>
+              <div class="field"><label>Target Project</label><input class="input-sm" data-rf="target_project" value="${esc(r.target_project)}" placeholder="Finance-Reports"></div>
+              <div class="field"><label>Subfolder</label><input class="input-sm" data-rf="target_subfolder" value="${esc(r.target_subfolder)}" placeholder="data"></div>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>Action</label>
+                <select class="select-sm" data-rf="action">
+                  <option value="move" ${r.action === 'move' ? 'selected' : ''}>Move</option>
+                  <option value="copy" ${r.action === 'copy' ? 'selected' : ''}>Copy</option>
+                </select>
+              </div>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;">
+                <input type="checkbox" data-rf-bool="open_claude" ${r.open_claude ? 'checked' : ''}> Open Claude Code
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:18px;">
+                <input type="checkbox" data-rf-bool="notify" ${r.notify ? 'checked' : ''}> Notify macOS
+              </label>
+            </div>
+          </div>
+        `).join('')}
+      `;
+    } else {
+      const th = state.snap.config.theme;
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="field">
+            <label>Terminal App</label>
+            <select class="select-sm" id="stTerminal">
+              <option value="Terminal" ${d.terminal === 'Terminal' ? 'selected' : ''}>Terminal.app</option>
+              <option value="iTerm2" ${d.terminal === 'iTerm2' ? 'selected' : ''}>iTerm2</option>
+              <option value="Warp" ${d.terminal === 'Warp' ? 'selected' : ''}>Warp</option>
+              <option value="Ghostty" ${d.terminal === 'Ghostty' ? 'selected' : ''}>Ghostty</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Claude Code CLI Command</label>
+            <input class="input-sm" id="stClaudeCmd" value="${esc(d.claude_command)}" placeholder="claude">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Glass Opacity (${Math.round((th.opacity ?? 0.68) * 100)}%)</label>
+          <input type="range" id="stOpacity" min="0.20" max="0.95" step="0.01" value="${th.opacity ?? 0.68}">
+        </div>
+
+        <div class="toggle-row">
+          <div><strong style="font-size:12.5px;">macOS Desktop Notifications</strong><div class="hint">Alert on new Inbox arrivals, auto-sync pushes, and Windows deploy receipts</div></div>
+          <label class="switch"><input type="checkbox" id="stNotif" ${d.notifications_enabled ? 'checked' : ''}><span class="switch-track"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><strong style="font-size:12.5px;">Keep Running in Menu Bar</strong><div class="hint">Closing the window keeps file watchers &amp; auto-sync pipelines alive</div></div>
+          <label class="switch"><input type="checkbox" id="stMenuBar" ${d.keep_in_menu_bar ? 'checked' : ''}><span class="switch-track"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><strong style="font-size:12.5px;">Launch at Login</strong><div class="hint">Start MacFiles quietly in Menu Bar when your Mac boots</div></div>
+          <label class="switch"><input type="checkbox" id="stLogin" ${d.launch_at_login ? 'checked' : ''}><span class="switch-track"></span></label>
+        </div>
+      `;
+    }
+
+    wrap.innerHTML = `<div class="modal" role="dialog">
+      <div class="modal-head">
+        <h2>${firstRun ? 'Welcome to MacFiles — Configure Your Bridge' : 'MacFiles Settings & Automation'}</h2>
+        ${!firstRun ? '<button class="btn sm icon-only" id="stCloseX">×</button>' : ''}
+      </div>
+      <div class="modal-tabs">
+        <button class="btn sm ${state.settingsTab === 'folders' ? 'active' : ''}" data-stab="folders">Bridge Folders</button>
+        <button class="btn sm ${state.settingsTab === 'targets' ? 'active' : ''}" data-stab="targets">Server Targets (${d.server_targets.length})</button>
+        <button class="btn sm ${state.settingsTab === 'automation' ? 'active' : ''}" data-stab="automation">Automation (${d.auto_sync_pipelines.length + d.auto_route_rules.length})</button>
+        <button class="btn sm ${state.settingsTab === 'apps' ? 'active' : ''}" data-stab="apps">Apps &amp; Glass</button>
+      </div>
+      <div class="modal-body">${bodyHtml}</div>
+      <div class="modal-foot">
+        ${!firstRun ? '<button class="btn" id="stCancel">Cancel</button>' : ''}
+        <button class="btn primary" id="stSave">${firstRun ? 'Start MacFiles' : 'Save & Reload Watcher'}</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+
+    // Bind modal events
+    const syncDraftFromDom = () => {
+      if (state.settingsTab === 'folders') {
+        const ex = document.getElementById('stExts');
+        if (ex) d.watch_extensions = ex.value.split(/[,\s]+/).map((s) => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean);
+        const cf = document.getElementById('stConflict');
+        if (cf) d.conflict_policy = cf.value;
+        const st = document.getElementById('stSettle');
+        if (st) d.stability_ms = Math.max(400, Number(st.value) || 1500);
+        const rc = document.getElementById('stRec');
+        if (rc) d.watch_recursive = rc.checked;
+        const sn = document.getElementById('stSanitize');
+        if (sn) d.sanitize_sharepoint_names = sn.checked;
+      } else if (state.settingsTab === 'targets') {
+        wrap.querySelectorAll('[data-tidx]').forEach((card) => {
+          const t = d.server_targets[Number(card.dataset.tidx)];
+          card.querySelectorAll('[data-tf]').forEach((el) => { t[el.dataset.tf] = el.value; });
+          card.querySelectorAll('[data-tf-bool]').forEach((el) => { t[el.dataset.tfBool] = el.checked; });
+        });
+      } else if (state.settingsTab === 'automation') {
+        wrap.querySelectorAll('[data-pidx]').forEach((card) => {
+          const p = d.auto_sync_pipelines[Number(card.dataset.pidx)];
+          card.querySelectorAll('[data-pf]').forEach((el) => { p[el.dataset.pf] = el.value; });
+          card.querySelectorAll('[data-pf-bool]').forEach((el) => { p[el.dataset.pfBool] = el.checked; });
+        });
+        wrap.querySelectorAll('[data-ridx]').forEach((card) => {
+          const r = d.auto_route_rules[Number(card.dataset.ridx)];
+          card.querySelectorAll('[data-rf]').forEach((el) => { r[el.dataset.rf] = el.value; });
+          card.querySelectorAll('[data-rf-bool]').forEach((el) => { r[el.dataset.rfBool] = el.checked; });
+        });
+      } else if (state.settingsTab === 'apps') {
+        const tm = document.getElementById('stTerminal');
+        if (tm) d.terminal = tm.value;
+        const cl = document.getElementById('stClaudeCmd');
+        if (cl) d.claude_command = cl.value.trim() || 'claude';
+        const nf = document.getElementById('stNotif');
+        if (nf) d.notifications_enabled = nf.checked;
+        const mb = document.getElementById('stMenuBar');
+        if (mb) d.keep_in_menu_bar = mb.checked;
+        const lg = document.getElementById('stLogin');
+        if (lg) d.launch_at_login = lg.checked;
+      }
+    };
+
+    wrap.querySelectorAll('[data-stab]').forEach((b) => {
+      b.onclick = () => { syncDraftFromDom(); state.settingsTab = b.dataset.stab; renderSettingsModal(); };
+    });
+
+    const closeX = document.getElementById('stCloseX');
+    if (closeX) closeX.onclick = closeSettings;
+    const cancelBtn = document.getElementById('stCancel');
+    if (cancelBtn) cancelBtn.onclick = closeSettings;
+
+    document.getElementById('stSave').onclick = () => {
+      syncDraftFromDom();
+      postIpc({
+        cmd: 'save_settings',
+        patch: {
+          inbound_folders: d.inbound_folders,
+          projects_root: d.projects_root,
+          outbound_folder: d.outbound_folder,
+          terminal: d.terminal,
+          claude_command: d.claude_command,
+          watch_extensions: d.watch_extensions,
+          watch_recursive: d.watch_recursive,
+          stability_ms: d.stability_ms,
+          conflict_policy: d.conflict_policy,
+          sanitize_sharepoint_names: d.sanitize_sharepoint_names,
+          notifications_enabled: d.notifications_enabled,
+          server_targets: d.server_targets,
+          auto_route_rules: d.auto_route_rules,
+          auto_sync_pipelines: d.auto_sync_pipelines,
+          keep_in_menu_bar: d.keep_in_menu_bar,
+          launch_at_login: d.launch_at_login,
+          setup_done: true,
+        },
+      });
+      closeSettings();
+    };
+
+    // Tab-specific interactive buttons
+    if (state.settingsTab === 'folders') {
+      wrap.querySelectorAll('[data-rm-in]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.inbound_folders.splice(Number(b.dataset.rmIn), 1); renderSettingsModal(); };
+      });
+      wrap.querySelectorAll('[data-add-in]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.inbound_folders.push(b.dataset.addIn); renderSettingsModal(); };
+      });
+      wrap.querySelectorAll('[data-set-proj]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.projects_root = b.dataset.setProj; renderSettingsModal(); };
+      });
+      wrap.querySelectorAll('[data-set-out]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.outbound_folder = b.dataset.setOut; renderSettingsModal(); };
+      });
+      document.getElementById('stAddInbound').onclick = async () => {
+        syncDraftFromDom();
+        const p = await callIpc('choose_folder', { prompt: 'Choose Inbound folder to watch', default_path: state.snap.home });
+        if (p && !d.inbound_folders.includes(p)) { d.inbound_folders.push(p); renderSettingsModal(); }
+      };
+      document.getElementById('stPickProjects').onclick = async () => {
+        syncDraftFromDom();
+        const p = await callIpc('choose_folder', { prompt: 'Choose Projects root folder', default_path: d.projects_root || state.snap.home });
+        if (p) { d.projects_root = p; renderSettingsModal(); }
+      };
+      document.getElementById('stPickOutbound').onclick = async () => {
+        syncDraftFromDom();
+        const p = await callIpc('choose_folder', { prompt: 'Choose Outbound SharePoint/OneDrive folder', default_path: d.outbound_folder || state.snap.home });
+        if (p) { d.outbound_folder = p; renderSettingsModal(); }
+      };
+    } else if (state.settingsTab === 'targets') {
+      document.getElementById('stAddTarget').onclick = () => {
+        syncDraftFromDom();
+        const n = d.server_targets.length + 1;
+        d.server_targets.push({
+          id: 'target-' + Date.now(),
+          name: `Server-${n}`,
+          subfolder: `Server-${n}`,
+          server_host: '',
+          server_user: '',
+          remote_path: '',
+          transfer_method: 'scp',
+          package_mode: 'zip_bundle',
+          generate_windows_script: true,
+          generate_manifest: true,
+          use_date_subfolder: true,
+        });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-target]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.server_targets.splice(Number(b.dataset.rmTarget), 1); renderSettingsModal(); };
+      });
+    } else if (state.settingsTab === 'automation') {
+      document.getElementById('stAddPipe').onclick = () => {
+        syncDraftFromDom();
+        d.auto_sync_pipelines.push({
+          id: 'pipe-' + Date.now(),
+          name: 'Build Output → SharePoint',
+          enabled: true,
+          local_source: '',
+          target_id: d.server_targets[0]?.id || 'default-staging',
+          file_filter: '*',
+          watch_recursive: false,
+          debounce_ms: 2000,
+          last_run_ms: null,
+          last_status: 'Idle',
+        });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-pipe]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.auto_sync_pipelines.splice(Number(b.dataset.rmPipe), 1); renderSettingsModal(); };
+      });
+      wrap.querySelectorAll('[data-pick-pipe-src]').forEach((b) => {
+        b.onclick = async () => {
+          syncDraftFromDom();
+          const idx = Number(b.dataset.pickPipeSrc);
+          const p = await callIpc('choose_folder', { prompt: 'Choose local Mac folder to auto-sync', default_path: d.auto_sync_pipelines[idx].local_source || state.snap.home });
+          if (p) { d.auto_sync_pipelines[idx].local_source = p; renderSettingsModal(); }
+        };
+      });
+      document.getElementById('stAddRule').onclick = () => {
+        syncDraftFromDom();
+        d.auto_route_rules.push({
+          id: 'rule-' + Date.now(),
+          name: 'CSV Export Auto-Route',
+          enabled: true,
+          pattern: '*.csv,*.xlsx',
+          source_filter: '',
+          target_project: state.snap.projects[0] || '',
+          target_subfolder: 'data',
+          action: 'move',
+          open_claude: false,
+          notify: true,
+        });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-rule]').forEach((b) => {
+        b.onclick = () => { syncDraftFromDom(); d.auto_route_rules.splice(Number(b.dataset.rmRule), 1); renderSettingsModal(); };
+      });
+    } else if (state.settingsTab === 'apps') {
+      const op = document.getElementById('stOpacity');
+      if (op) {
+        op.oninput = () => postIpc({ cmd: 'set_opacity', value: parseFloat(op.value) });
+      }
+    }
+  }
+
+  // ── Wire Static Event Listeners ──
+  ['brandDrag', 'tbDrag'].forEach((id) => {
+    document.getElementById(id).addEventListener('mousedown', (e) => {
+      if (e.button === 0) postIpc({ cmd: 'window_drag' });
+    });
+  });
+
+  // Mouse-tracking glass caustic glow in sidebar
+  const sb = document.getElementById('sidebar');
+  sb.addEventListener('mousemove', (e) => {
+    const rect = sb.getBoundingClientRect();
+    sb.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    sb.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  });
+
+  document.getElementById('btnBack').onclick = () => {
+    if (state.historyIdx > 0) { state.historyIdx--; navigate(state.historyStack[state.historyIdx], false); }
+  };
+  document.getElementById('btnFwd').onclick = () => {
+    if (state.historyIdx < state.historyStack.length - 1) { state.historyIdx++; navigate(state.historyStack[state.historyIdx], false); }
+  };
+  document.getElementById('btnUp').onclick = () => {
+    if (state.curPath && state.curPath !== '/') navigate(parentDir(state.curPath));
+  };
+  document.getElementById('btnRefresh').onclick = () => { loadCurDir(); postIpc({ cmd: 'refresh_all' }); };
+  document.getElementById('btnCopyPath').onclick = copyPathAction;
+  document.getElementById('btnCopyCd').onclick = copyCdAction;
+  document.getElementById('btnTerminal').onclick = () => postIpc({ cmd: 'open_terminal', dir: targetDir() });
+  document.getElementById('btnClaude').onclick = () => postIpc({ cmd: 'open_claude', dir: targetDir() });
+  document.getElementById('btnReveal').onclick = () => postIpc({ cmd: 'reveal_in_finder', path: targetPath() });
+  document.getElementById('btnNewFolder').onclick = promptNewFolder;
+  document.getElementById('btnPin').onclick = () => postIpc({ cmd: 'toggle_pin', path: state.curPath });
+  document.getElementById('btnStage').onclick = promptStageSelected;
+  document.getElementById('btnSettings').onclick = () => openSettings('folders');
+  document.getElementById('btnHidden').onclick = () => {
+    if (!state.snap) return;
+    postIpc({ cmd: 'set_show_hidden', value: !state.snap.config.show_hidden_files });
+    setTimeout(loadCurDir, 60);
+  };
+  document.getElementById('btnPreview').onclick = () => {
+    state.previewOpen = !state.previewOpen;
+    renderExplorer();
+    const sel = selectedEntries();
+    if (state.previewOpen && sel.length === 1 && !sel[0].is_dir) loadPreview(sel[0].path);
+  };
+  document.getElementById('btnClosePreview').onclick = () => { state.previewOpen = false; renderExplorer(); };
+  document.getElementById('btnCopyHash').onclick = () => {
+    if (state.previewData && state.previewData.sha256) {
+      postIpc({ cmd: 'copy_text', text: state.previewData.sha256 });
+      showToast('Copied SHA-256 hash', 'ok');
+    }
+  };
+  document.getElementById('btnCopyCurDir').onclick = () => {
+    postIpc({ cmd: 'copy_text', text: state.curPath });
+    showToast('Copied: ' + state.curPath);
+  };
+
+  // Address bar editing
+  const startEditAddress = () => {
+    state.editingAddress = true;
+    renderExplorer();
+    const inp = document.getElementById('addressInput');
+    inp.value = state.curPath;
+    inp.focus();
+    inp.select();
+  };
+  document.getElementById('crumbs').addEventListener('click', startEditAddress);
+  const addrInp = document.getElementById('addressInput');
+  addrInp.addEventListener('blur', () => { state.editingAddress = false; renderExplorer(); });
+  addrInp.addEventListener('keydown', async (e) => {
+    if (e.key === 'Escape') { state.editingAddress = false; renderExplorer(); }
+    else if (e.key === 'Enter') {
+      const val = addrInp.value.trim();
+      state.editingAddress = false;
+      renderExplorer();
+      if (!val) return;
+      try {
+        const res = await callIpc('resolve_path', { input: val });
+        if (res.is_dir) await navigate(res.path);
+        else {
+          await navigate(parentDir(res.path));
+          state.selected = new Set([res.path]);
+          renderAll();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+  });
+
+  // Filter
+  const filterInp = document.getElementById('filterInput');
+  const filterClr = document.getElementById('filterClear');
+  filterInp.addEventListener('input', () => {
+    state.filter = filterInp.value;
+    filterClr.classList.toggle('hidden', !state.filter);
+    renderExplorer();
+  });
+  filterClr.onclick = () => {
+    state.filter = '';
+    filterInp.value = '';
+    filterClr.classList.add('hidden');
+    renderExplorer();
+  };
+
+  // Sort headers
+  document.querySelectorAll('#listHead .col-sort').forEach((btn) => {
+    btn.onclick = () => {
+      const k = btn.dataset.sort;
+      if (state.sortKey === k) state.sortAsc = !state.sortAsc;
+      else { state.sortKey = k; state.sortAsc = k !== 'mtime_ms'; }
+      renderExplorer();
+    };
+  });
+
+  // File list empty click / right-click / keyboard nav
+  const listEl = document.getElementById('fileList');
+  listEl.addEventListener('click', (e) => {
+    if (e.target === listEl) { state.selected = new Set(); renderAll(); }
+  });
+  listEl.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openContextMenu(null, e.clientX, e.clientY);
+  });
+
+  // Bridge panel tabs
+  document.querySelectorAll('.btab').forEach((b) => {
+    b.onclick = () => { state.bridgeTab = b.dataset.btab; renderBridgePanel(); };
+  });
+
+  // Sidebar theme switches
+  document.querySelectorAll('#segSurface button').forEach((b) => {
+    b.onclick = () => postIpc({ cmd: 'set_surface', value: b.dataset.surface });
+  });
+  document.querySelectorAll('#segTone button').forEach((b) => {
+    b.onclick = () => postIpc({ cmd: 'set_appearance', value: b.dataset.tone });
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (state.settingsOpen) {
+      if (e.key === 'Escape' && state.snap.config.setup_done) closeSettings();
+      return;
+    }
+    const tag = (e.target && e.target.tagName) || '';
+    const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    const mod = e.metaKey || e.ctrlKey;
+
+    if (mod && e.key.toLowerCase() === 'l') { e.preventDefault(); startEditAddress(); }
+    else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); filterInp.focus(); filterInp.select(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyPathAction(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); promptStageSelected(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); promptNewFolder(); }
+    else if (mod && e.shiftKey && e.key === '.') { e.preventDefault(); document.getElementById('btnHidden').click(); }
+    else if (mod && e.key.toLowerCase() === 'r') { e.preventDefault(); document.getElementById('btnRefresh').click(); }
+    else if (mod && e.key === '[') { e.preventDefault(); document.getElementById('btnBack').click(); }
+    else if (mod && e.key === ']') { e.preventDefault(); document.getElementById('btnFwd').click(); }
+    else if (mod && e.key === ',') { e.preventDefault(); openSettings('folders'); }
+    else if (!inInput) {
+      const rows = getSortedFilteredRows();
+      if (mod && e.key === 'ArrowUp') { e.preventDefault(); document.getElementById('btnUp').click(); }
+      else if (e.key === 'Backspace') { e.preventDefault(); document.getElementById('btnUp').click(); }
+      else if (mod && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        state.selected = new Set(rows.map((r) => r.path));
+        renderAll();
+      } else if (e.key === 'Escape') {
+        state.selected = new Set();
+        renderAll();
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length > 0) {
+        e.preventDefault();
+        const next = Math.max(0, Math.min(rows.length - 1, state.cursor + (e.key === 'ArrowDown' ? 1 : -1)));
+        state.cursor = next;
+        if (e.shiftKey) {
+          const [a, b] = [Math.min(state.anchor, next), Math.max(state.anchor, next)];
+          state.selected = new Set(rows.slice(a, b + 1).map((r) => r.path));
+        } else {
+          state.anchor = next;
+          state.selected = new Set([rows[next].path]);
+        }
+        renderAll();
+        const el = listEl.querySelector(`[data-idx="${next}"]`);
+        if (el) el.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && rows[state.cursor]) {
+        e.preventDefault();
+        openEntry(rows[state.cursor]);
+      } else if (e.key === ' ' && rows[state.cursor] && !rows[state.cursor].is_dir) {
+        e.preventDefault();
+        loadPreview(rows[state.cursor].path);
+      }
+    }
+  });
+
+  // Boot from initial snapshot if embedded
+  if (state.snap) {
+    window.__macfilesOnState(state.snap);
+  }
+  postIpc({ cmd: 'ready' });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,194 @@
+//! MacFiles entry point with CLI automation flags (`--probe`, `--scan`, `--sync-all`,
+//! `--stage <path> [--target <id-or-name>]`, `--enable-autostart`, `--background`).
+
+use macfiles::bridge::{
+    make_outbound_record, run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders,
+    stage_to_sharepoint, InboxLedger, TransferHistory,
+};
+use macfiles::macos::{autostart, single_instance};
+use macfiles::model::AppConfig;
+use macfiles::paths::detect_onedrive_libraries;
+use macfiles::storage::JsonStore;
+use std::path::PathBuf;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    if args.iter().any(|a| a == "--enable-autostart") {
+        match autostart::set_enabled(true) {
+            Ok(()) => {
+                println!("MacFiles Launch at Login enabled.");
+                return;
+            }
+            Err(err) => {
+                eprintln!("Failed to enable Launch at Login: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if args.iter().any(|a| a == "--probe") {
+        run_probe();
+        return;
+    }
+
+    if args.iter().any(|a| a == "--scan") {
+        run_cli_scan();
+        return;
+    }
+
+    if args.iter().any(|a| a == "--sync-all") {
+        run_cli_sync_all();
+        return;
+    }
+
+    if let Some(pos) = args.iter().position(|a| a == "--stage") {
+        let Some(src) = args.get(pos + 1) else {
+            eprintln!("Usage: macfiles --stage <file-or-folder> [--target <target-id-or-name>]");
+            std::process::exit(1);
+        };
+        let target = args
+            .iter()
+            .position(|a| a == "--target")
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.as_str());
+        run_cli_stage(src, target);
+        return;
+    }
+
+    let start_hidden = args.iter().any(|a| a == "--background" || a == "--hidden");
+    let sock = single_instance::socket_path();
+
+    // If another MacFiles instance is already running, wake it and exit cleanly.
+    if single_instance::try_wake_existing(&sock) {
+        return;
+    }
+
+    if let Err(err) = macfiles::ui::run(start_hidden, sock) {
+        eprintln!("MacFiles error: {err}");
+        std::process::exit(1);
+    }
+}
+
+fn load_config() -> AppConfig {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    let store = JsonStore::<AppConfig>::for_app("config.json");
+    if store.path().exists() {
+        store.load()
+    } else {
+        AppConfig::default_for_home(&home)
+    }
+}
+
+fn run_probe() {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    let cfg = load_config();
+    let libs = detect_onedrive_libraries(&home);
+    println!("MacFiles v{} Probe", env!("CARGO_PKG_VERSION"));
+    println!("  Home:           {}", home.display());
+    println!("  Projects root:  {}", cfg.projects_root);
+    println!(
+        "  Outbound dir:   {}",
+        if cfg.outbound_folder.is_empty() {
+            "(not configured)"
+        } else {
+            &cfg.outbound_folder
+        }
+    );
+    println!("  Inbound dirs:   {}", cfg.inbound_folders.len());
+    for d in &cfg.inbound_folders {
+        println!("    - {d}");
+    }
+    println!("  OneDrive/SharePoint libraries detected: {}", libs.len());
+    for lib in libs {
+        println!("    - [{:?}] {} -> {}", lib.kind, lib.name, lib.path);
+    }
+    println!("  Server targets:      {}", cfg.server_targets.len());
+    println!("  Auto-route rules:    {}", cfg.auto_route_rules.len());
+    println!("  Auto-sync pipelines: {}", cfg.auto_sync_pipelines.len());
+}
+
+fn run_cli_scan() {
+    let cfg = load_config();
+    let ledger_store = JsonStore::<InboxLedger>::for_app("ledger.json");
+    let history_store = JsonStore::<TransferHistory>::for_app("history.json");
+    let mut ledger = ledger_store.load();
+    let mut history = history_store.load();
+
+    let found = scan_inbound_folders(&cfg, &mut ledger);
+    let receipts = scan_deploy_receipts(&cfg.outbound_folder, &mut history);
+    let _ = ledger_store.save(&ledger);
+    let _ = history_store.save(&history);
+
+    println!(
+        "Scan complete: {} new inbound file(s), {} total pending, {} new Windows deploy receipt(s).",
+        found.len(),
+        ledger.pending.len(),
+        receipts.len()
+    );
+}
+
+fn run_cli_sync_all() {
+    let cfg = load_config();
+    let ledger_store = JsonStore::<InboxLedger>::for_app("ledger.json");
+    let history_store = JsonStore::<TransferHistory>::for_app("history.json");
+    let mut ledger = ledger_store.load();
+    let mut history = history_store.load();
+
+    let mut staged_any = 0usize;
+    for pipe in cfg.auto_sync_pipelines.iter().filter(|p| p.enabled) {
+        match run_auto_sync_pipeline(pipe, &cfg, &mut ledger) {
+            Ok(Some(res)) => {
+                println!(
+                    "[OK] {} -> {} ({} file(s)) [{}]",
+                    pipe.name,
+                    res.dest_dir,
+                    res.staged_files.len(),
+                    res.transfer_id
+                );
+                history.push(make_outbound_record(&res, true));
+                staged_any += 1;
+            }
+            Ok(None) => println!("[SKIP] {} (up to date)", pipe.name),
+            Err(err) => eprintln!("[ERR] {}: {err}", pipe.name),
+        }
+    }
+    let _ = ledger_store.save(&ledger);
+    let _ = history_store.save(&history);
+    println!("Auto-Sync complete: {staged_any} pipeline(s) pushed changes.");
+}
+
+fn run_cli_stage(src: &str, target_filter: Option<&str>) {
+    let cfg = load_config();
+    let target = target_filter
+        .and_then(|q| {
+            cfg.server_targets
+                .iter()
+                .find(|t| t.id.eq_ignore_ascii_case(q) || t.name.eq_ignore_ascii_case(q))
+        })
+        .or_else(|| cfg.server_targets.first())
+        .cloned()
+        .unwrap_or_default();
+
+    let history_store = JsonStore::<TransferHistory>::for_app("history.json");
+    let mut history = history_store.load();
+
+    match stage_to_sharepoint(&[PathBuf::from(src)], &target, &cfg, None) {
+        Ok(res) => {
+            history.push(make_outbound_record(&res, false));
+            let _ = history_store.save(&history);
+            println!("Staged {} item(s) -> {}", res.staged_files.len(), res.dest_dir);
+            println!("Transfer ID: {}", res.transfer_id);
+            if let Some(m) = res.manifest_path {
+                println!("Manifest:    {m}");
+            }
+            if let Some(s) = res.script_path {
+                println!("Win Script:  {s}");
+            }
+        }
+        Err(err) => {
+            eprintln!("Stage failed: {err}");
+            std::process::exit(1);
+        }
+    }
+}

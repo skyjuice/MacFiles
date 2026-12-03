@@ -1,0 +1,455 @@
+//! Comprehensive unit & integration tests for MacFiles core engines,
+//! SharePoint/OneDrive bridge automation, Windows deploy handoff scripts,
+//! receipt tracking, and Kotak bug regressions.
+
+use macfiles::bridge::{
+    build_windows_deploy_ps1, find_matching_rule, make_outbound_record, route_inbox_file,
+    run_auto_sync_pipeline, scan_deploy_receipts, scan_inbound_folders, should_watch_file,
+    stage_to_sharepoint, InboxLedger, TransferHistory, BAT_FILENAME, MANIFEST_FILENAME,
+    PS1_FILENAME, RECEIPT_FILENAME, SHA256_FILENAME,
+};
+use macfiles::fs_service::{
+    compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file, rename_entry,
+    unique_path,
+};
+use macfiles::macos::launcher::{build_terminal_script, escape_applescript, shell_command_for};
+use macfiles::model::{
+    AppConfig, AutoRouteRule, AutoSyncPipeline, ConflictPolicy, DeployReceipt, MacFilesManifest,
+    OneDriveKind, PackageMode, RouteAction, ServerTarget, TerminalApp, TransferMethod,
+    TransferStatus,
+};
+use macfiles::paths::{
+    detect_onedrive_in_cloud_storage, glob_match_any, is_subpath, normalize_input_path,
+    quote_for_shell, sanitize_sharepoint_name, validate_sharepoint_name,
+};
+use macfiles::storage::JsonStore;
+use std::fs;
+use std::path::Path;
+use tempfile::TempDir;
+
+#[test]
+fn normalize_paths_handles_tilde_quotes_file_urls_and_escapes() {
+    let home = Path::new("/Users/kimi");
+    assert_eq!(normalize_input_path("~", home), Path::new("/Users/kimi"));
+    assert_eq!(
+        normalize_input_path("~/Downloads/report.csv", home),
+        Path::new("/Users/kimi/Downloads/report.csv")
+    );
+    assert_eq!(
+        normalize_input_path(r#""/Users/kimi/My Folder""#, home),
+        Path::new("/Users/kimi/My Folder")
+    );
+    assert_eq!(
+        normalize_input_path("file://localhost/Users/kimi/My%20Data/q1.csv", home),
+        Path::new("/Users/kimi/My Data/q1.csv")
+    );
+    assert_eq!(
+        normalize_input_path(r"/Users/kimi/OneDrive\ -\ Corp/Staging", home),
+        Path::new("/Users/kimi/OneDrive - Corp/Staging")
+    );
+    assert_eq!(
+        normalize_input_path("/Users/kimi/a/../b/./c", home),
+        Path::new("/Users/kimi/b/c")
+    );
+}
+
+#[test]
+fn sharepoint_name_validation_and_sanitization() {
+    assert!(validate_sharepoint_name("quarterly_sales.csv").is_none());
+    assert!(validate_sharepoint_name("report:2026*.csv").is_some());
+    assert!(validate_sharepoint_name("CON.txt").is_some());
+    assert!(validate_sharepoint_name("trailing.").is_some());
+    assert!(validate_sharepoint_name(" leading.csv").is_some());
+
+    assert_eq!(sanitize_sharepoint_name("report:2026*.csv"), "report_2026_.csv");
+    assert_eq!(sanitize_sharepoint_name("CON.txt"), "_CON.txt");
+    assert_eq!(sanitize_sharepoint_name("  hello...  "), "hello");
+    assert_eq!(sanitize_sharepoint_name("~$budget.xlsx"), "doc_budget.xlsx");
+}
+
+#[test]
+fn glob_matcher_supports_wildcards_and_lists() {
+    assert!(glob_match_any("*", "anything.bin"));
+    assert!(glob_match_any("sales_*.csv,*.xlsx", "SALES_2026.CSV"));
+    assert!(glob_match_any("sales_*.csv,*.xlsx", "Q4.xlsx"));
+    assert!(!glob_match_any("sales_*.csv,*.xlsx", "notes.txt"));
+    assert!(glob_match_any("log_??.txt", "log_01.txt"));
+    assert!(!glob_match_any("log_??.txt", "log_100.txt"));
+}
+
+#[test]
+fn onedrive_library_detection_finds_personal_and_shared() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join("OneDrive-AcmeCorp")).unwrap();
+    fs::create_dir_all(
+        tmp.path()
+            .join("OneDrive-SharedLibraries-AcmeCorp")
+            .join("Finance - Staging"),
+    )
+    .unwrap();
+    fs::create_dir_all(tmp.path().join("iCloudDrive")).unwrap();
+
+    let libs = detect_onedrive_in_cloud_storage(tmp.path());
+    assert_eq!(libs.len(), 2);
+    assert!(libs
+        .iter()
+        .any(|l| l.kind == OneDriveKind::Personal && l.name == "AcmeCorp"));
+    assert!(libs
+        .iter()
+        .any(|l| l.kind == OneDriveKind::Shared && l.name == "Finance - Staging"));
+}
+
+#[test]
+fn list_dir_sorts_folders_first_naturally_and_flags_sharepoint_warnings() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir(tmp.path().join("z_dir")).unwrap();
+    fs::create_dir(tmp.path().join("a_dir")).unwrap();
+    fs::write(tmp.path().join("file10.csv"), "a").unwrap();
+    fs::write(tmp.path().join("file2.csv"), "b").unwrap();
+    fs::write(tmp.path().join(".hidden"), "c").unwrap();
+    fs::write(tmp.path().join("CON.txt"), "d").unwrap();
+
+    let entries = list_dir(tmp.path(), false).unwrap();
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, vec!["a_dir", "z_dir", "CON.txt", "file2.csv", "file10.csv"]);
+
+    let con = entries.iter().find(|e| e.name == "CON.txt").unwrap();
+    assert!(con.sharepoint_warning.is_some());
+
+    let with_hidden = list_dir(tmp.path(), true).unwrap();
+    assert!(with_hidden.iter().any(|e| e.name == ".hidden"));
+}
+
+#[test]
+fn watch_filter_ignores_temp_and_bridge_helper_files() {
+    let exts = vec!["csv".into(), "xlsx".into(), "json".into()];
+    assert!(should_watch_file("export.csv", &exts));
+    assert!(should_watch_file("REPORT.XLSX", &exts));
+    assert!(!should_watch_file(".hidden.csv", &exts));
+    assert!(!should_watch_file("~$lock.xlsx", &exts));
+    assert!(!should_watch_file("export.csv.crdownload", &exts));
+    assert!(!should_watch_file("export.csv.onedrivetmp", &exts));
+    assert!(!should_watch_file(MANIFEST_FILENAME, &exts));
+    assert!(!should_watch_file(RECEIPT_FILENAME, &exts));
+    assert!(!should_watch_file(PS1_FILENAME, &exts));
+}
+
+#[test]
+fn inbound_scan_excludes_nested_outbound_to_prevent_feedback_loop() {
+    let tmp = TempDir::new().unwrap();
+    let staging = tmp.path().join("SharePointStaging");
+    let outbound = staging.join("Outbound");
+    fs::create_dir_all(&outbound).unwrap();
+
+    // Inbound file at SharePoint root
+    let inbound_file = staging.join("query_export.csv");
+    fs::write(&inbound_file, "col1,col2\n1,2\n").unwrap();
+
+    // Outbound file inside SharePoint/Outbound/Prod/2026-12-03/
+    let out_sub = outbound.join("Prod").join("2026-12-03");
+    fs::create_dir_all(&out_sub).unwrap();
+    fs::write(out_sub.join("deploy_result.csv"), "a,b\n3,4\n").unwrap();
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.inbound_folders = vec![staging.to_string_lossy().to_string()];
+    cfg.outbound_folder = outbound.to_string_lossy().to_string();
+    cfg.watch_recursive = true;
+
+    assert!(is_subpath(&out_sub, &outbound));
+
+    let mut ledger = InboxLedger::default();
+    let found = scan_inbound_folders(&cfg, &mut ledger);
+    assert_eq!(found.len(), 1);
+    assert_eq!(ledger.pending.len(), 1);
+    assert!(ledger
+        .pending
+        .contains_key(&inbound_file.to_string_lossy().to_string()));
+}
+
+#[test]
+fn inbox_dismiss_persists_until_file_changes() {
+    let tmp = TempDir::new().unwrap();
+    let inbox_dir = tmp.path().join("Downloads");
+    fs::create_dir_all(&inbox_dir).unwrap();
+    let file = inbox_dir.join("daily.csv");
+    fs::write(&file, "a,b\n1,2\n").unwrap();
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.inbound_folders = vec![inbox_dir.to_string_lossy().to_string()];
+
+    let mut ledger = InboxLedger::default();
+    assert_eq!(scan_inbound_folders(&cfg, &mut ledger).len(), 1);
+
+    let key = file.to_string_lossy().to_string();
+    assert!(ledger.dismiss(&key));
+    assert!(ledger.pending.is_empty());
+
+    // Rescanning unchanged dismissed file must NOT re-surface it
+    assert_eq!(scan_inbound_folders(&cfg, &mut ledger).len(), 0);
+    assert!(ledger.pending.is_empty());
+
+    // Modifying the file (new content size) MUST re-surface it!
+    fs::write(&file, "a,b\n1,2\n3,4\n5,6\n").unwrap();
+    assert_eq!(scan_inbound_folders(&cfg, &mut ledger).len(), 1);
+    assert_eq!(ledger.pending.len(), 1);
+}
+
+#[test]
+fn auto_route_rule_matching_and_routing() {
+    let tmp = TempDir::new().unwrap();
+    let inbox_dir = tmp.path().join("Inbound");
+    let projects_root = tmp.path().join("Projects");
+    fs::create_dir_all(&inbox_dir).unwrap();
+    fs::create_dir_all(&projects_root).unwrap();
+
+    let src = inbox_dir.join("finance_q4.csv");
+    fs::write(&src, "rev,cost\n100,40\n").unwrap();
+
+    let rules = vec![AutoRouteRule {
+        id: "r1".into(),
+        name: "Finance Exports".into(),
+        enabled: true,
+        pattern: "finance_*.csv".into(),
+        source_filter: String::new(),
+        target_project: "Finance".into(),
+        target_subfolder: "data".into(),
+        action: RouteAction::Move,
+        open_claude: false,
+        notify: false,
+    }];
+
+    let matched = find_matching_rule("finance_q4.csv", &inbox_dir.to_string_lossy(), &rules);
+    assert!(matched.is_some());
+    assert_eq!(matched.unwrap().target_project, "Finance");
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.projects_root = projects_root.to_string_lossy().to_string();
+    let mut ledger = InboxLedger::default();
+    ledger.record_candidate(&src, &inbox_dir.to_string_lossy(), 16, 123);
+
+    let routed = route_inbox_file(&src, "Finance", "data", RouteAction::Move, &cfg, &mut ledger)
+        .expect("route should succeed");
+    assert!(!src.exists());
+    assert!(Path::new(&routed.to).exists());
+    assert!(routed.sha256.is_some());
+    assert!(ledger.pending.is_empty());
+}
+
+#[test]
+fn outbound_staging_generates_manifest_checksums_windows_script_and_tracks_receipt() {
+    let tmp = TempDir::new().unwrap();
+    let src_dir = tmp.path().join("build_out");
+    let outbound = tmp.path().join("SharePoint").join("Outbound");
+    fs::create_dir_all(&src_dir).unwrap();
+    fs::create_dir_all(&outbound).unwrap();
+
+    // Include a filename that requires SharePoint sanitization (`report:v1.csv`)
+    let f1 = src_dir.join("app_release.sql");
+    let f2 = src_dir.join("report:v1.csv");
+    fs::write(&f1, "SELECT * FROM prod;\n").unwrap();
+    fs::write(&f2, "k,v\nok,1\n").unwrap();
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.outbound_folder = outbound.to_string_lossy().to_string();
+    cfg.sanitize_sharepoint_names = true;
+
+    let target = ServerTarget {
+        id: "prod-1".into(),
+        name: "Prod App Server".into(),
+        subfolder: "ProdApp".into(),
+        server_host: "10.20.30.40".into(),
+        server_user: "deploy".into(),
+        remote_path: "/opt/app/releases".into(),
+        transfer_method: TransferMethod::Scp,
+        package_mode: PackageMode::Raw,
+        generate_windows_script: true,
+        generate_manifest: true,
+        use_date_subfolder: true,
+    };
+
+    let stage = stage_to_sharepoint(&[f1.clone(), f2.clone()], &target, &cfg, Some("2026-12-03"))
+        .expect("staging should succeed");
+
+    let dest = Path::new(&stage.dest_dir);
+    assert!(dest.ends_with(Path::new("ProdApp").join("2026-12-03")));
+    assert_eq!(stage.staged_files.len(), 2);
+    assert_eq!(stage.sanitized_renames.len(), 1);
+    assert!(dest.join("report_v1.csv").exists());
+    assert!(dest.join(MANIFEST_FILENAME).exists());
+    assert!(dest.join(SHA256_FILENAME).exists());
+    assert!(dest.join(PS1_FILENAME).exists());
+    assert!(dest.join(BAT_FILENAME).exists());
+
+    // Verify manifest SHA-256 matches actual file hash
+    let manifest: MacFilesManifest =
+        serde_json::from_str(&fs::read_to_string(dest.join(MANIFEST_FILENAME)).unwrap()).unwrap();
+    assert_eq!(manifest.transfer_id, stage.transfer_id);
+    assert_eq!(manifest.files.len(), 2);
+    let sql_entry = manifest
+        .files
+        .iter()
+        .find(|f| f.relative_name == "app_release.sql")
+        .unwrap();
+    assert_eq!(sql_entry.sha256, compute_sha256(&f1).unwrap());
+
+    // Verify generated PowerShell script references SCP, SHA-256, and DEPLOY_RECEIPT.json
+    let ps1 = fs::read_to_string(dest.join(PS1_FILENAME)).unwrap();
+    assert!(ps1.contains("Get-FileHash -Algorithm SHA256"));
+    assert!(ps1.contains("scp -r"));
+    assert!(ps1.contains("DEPLOY_RECEIPT.json"));
+
+    // Now simulate Windows PC running deploy_to_server.ps1 and writing DEPLOY_RECEIPT.json with UTF-8 BOM!
+    let mut history = TransferHistory::default();
+    history.push(make_outbound_record(&stage, false));
+    assert_eq!(history.records[0].status, TransferStatus::Staged);
+
+    let receipt = DeployReceipt {
+        transfer_id: stage.transfer_id.clone(),
+        status: "deployed".into(),
+        deployed_at_iso: Some("2026-12-03T10:15:00Z".into()),
+        deployed_at_ms: Some(1_796_264_100_000),
+        windows_host: Some("CORP-WIN11-04".into()),
+        windows_user: Some("kimi".into()),
+        target_server: Some("10.20.30.40".into()),
+        remote_path: Some("/opt/app/releases".into()),
+        verified_count: Some(2),
+        note: Some("Verified 2 file(s) & deployed via OpenSSH SCP".into()),
+    };
+    let bom_json = format!("\u{feff}{}", serde_json::to_string_pretty(&receipt).unwrap());
+    fs::write(dest.join(RECEIPT_FILENAME), bom_json).unwrap();
+
+    let applied = scan_deploy_receipts(&cfg.outbound_folder, &mut history);
+    assert_eq!(applied.len(), 1);
+    assert_eq!(history.records[0].status, TransferStatus::DeployedToServer);
+    assert_eq!(
+        history.records[0].receipt_host.as_deref(),
+        Some("CORP-WIN11-04")
+    );
+}
+
+#[test]
+fn zip_bundle_staging_and_auto_sync_pipeline_only_pushes_changes() {
+    let tmp = TempDir::new().unwrap();
+    let dist = tmp.path().join("dist");
+    let outbound = tmp.path().join("Outbound");
+    fs::create_dir_all(&dist).unwrap();
+    fs::create_dir_all(&outbound).unwrap();
+    fs::write(dist.join("bundle.js"), "console.log('v1');").unwrap();
+    fs::write(dist.join("ignore.map"), "sourcemap").unwrap();
+
+    let target = ServerTarget {
+        id: "zip-srv".into(),
+        name: "Zip Target".into(),
+        subfolder: "WebApp".into(),
+        package_mode: PackageMode::ZipBundle,
+        transfer_method: TransferMethod::Robocopy,
+        ..ServerTarget::default()
+    };
+
+    let pipe = AutoSyncPipeline {
+        id: "p1".into(),
+        name: "Dist Push".into(),
+        enabled: true,
+        local_source: dist.to_string_lossy().to_string(),
+        target_id: "zip-srv".into(),
+        file_filter: "*.js".into(),
+        watch_recursive: false,
+        debounce_ms: 500,
+        last_run_ms: None,
+        last_status: "Idle".into(),
+    };
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.outbound_folder = outbound.to_string_lossy().to_string();
+    cfg.server_targets = vec![target];
+    cfg.auto_sync_pipelines = vec![pipe.clone()];
+
+    let mut ledger = InboxLedger::default();
+
+    // First run stages 1 zip bundle containing bundle.js
+    let r1 = run_auto_sync_pipeline(&pipe, &cfg, &mut ledger).unwrap();
+    assert!(r1.is_some());
+    let st1 = r1.unwrap();
+    assert!(st1.staged_files[0].ends_with(".zip"));
+
+    // Second run with no changes must skip (returns None)
+    let r2 = run_auto_sync_pipeline(&pipe, &cfg, &mut ledger).unwrap();
+    assert!(r2.is_none());
+
+    // Update bundle.js -> third run pushes again!
+    fs::write(dist.join("bundle.js"), "console.log('v2_updated');").unwrap();
+    let r3 = run_auto_sync_pipeline(&pipe, &cfg, &mut ledger).unwrap();
+    assert!(r3.is_some());
+}
+
+#[test]
+fn fs_helpers_zip_rename_collision_preview_and_backup_storage() {
+    let tmp = TempDir::new().unwrap();
+    let a = tmp.path().join("a.txt");
+    fs::write(&a, "hello\nworld\n").unwrap();
+
+    // Unique collision naming
+    assert_eq!(unique_path(tmp.path(), "a.txt"), tmp.path().join("a (2).txt"));
+
+    // Preview text & binary
+    let prev = preview_file(&a, 1024).unwrap();
+    assert!(!prev.is_binary);
+    assert_eq!(prev.line_count, 2);
+    assert!(prev.sha256.is_some());
+
+    let bin = tmp.path().join("img.bin");
+    fs::write(&bin, [0u8, 1, 2, 0, 255]).unwrap();
+    let prev_bin = preview_file(&bin, 1024).unwrap();
+    assert!(prev_bin.is_binary);
+
+    // Move with Rename policy
+    let dest_dir = tmp.path().join("dst");
+    fs::create_dir(&dest_dir).unwrap();
+    fs::write(dest_dir.join("a.txt"), "existing").unwrap();
+    let (moved, _) = move_with_policy(&a, &dest_dir, ConflictPolicy::Rename, false).unwrap();
+    assert_eq!(moved, dest_dir.join("a (2).txt"));
+
+    // Rename
+    let renamed = rename_entry(&moved, "final.txt").unwrap();
+    assert_eq!(renamed, dest_dir.join("final.txt"));
+
+    // Zip bundle helper
+    let z = tmp.path().join("out.zip");
+    let count = create_zip_bundle(&[renamed], &z, true).unwrap();
+    assert_eq!(count, 1);
+    assert!(z.exists());
+
+    // Atomic JSON storage with `.backup.json` corruption recovery
+    let store = JsonStore::<AppConfig>::from_path(tmp.path().join("cfg.json"));
+    let mut c = AppConfig::default_for_home(tmp.path());
+    c.claude_command = "claude --model opus".into();
+    store.save(&c).unwrap();
+    // Save twice so `.backup.json` is populated
+    c.setup_done = true;
+    store.save(&c).unwrap();
+    // Corrupt primary file -> must recover from `.backup.json`!
+    fs::write(store.path(), "{not valid json!!!").unwrap();
+    let recovered = store.load();
+    assert_eq!(recovered.claude_command, "claude --model opus");
+}
+
+#[test]
+fn applescript_and_windows_ps1_escaping_are_safe() {
+    assert_eq!(quote_for_shell("/Users/o'neil/a b"), "'/Users/o'\\''neil/a b'");
+    assert_eq!(escape_applescript(r#"a"b\c"#), r#"a\"b\\c"#);
+    let cmd = shell_command_for("/tmp/my dir", Some("claude"));
+    assert_eq!(cmd, "cd '/tmp/my dir' && claude");
+
+    let script = build_terminal_script(TerminalApp::ITerm2, &cmd);
+    assert!(script.contains(r#"tell application "iTerm""#));
+    assert!(script.contains("cd '/tmp/my dir' && claude"));
+
+    let target = ServerTarget {
+        name: "Team's Server".into(),
+        transfer_method: TransferMethod::PowershellCopy,
+        ..ServerTarget::default()
+    };
+    let ps1 = build_windows_deploy_ps1("MF-123", &target);
+    assert!(ps1.contains("Team''s Server"));
+    assert!(ps1.contains("Copy-Item"));
+}

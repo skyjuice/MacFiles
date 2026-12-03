@@ -1,0 +1,51 @@
+[package]
+name = "macfiles"
+version = "0.1.0"
+edition = "2021"
+authors = ["kimi"]
+description = "Native macOS Liquid Glass file explorer & automated SharePoint/OneDrive airtight transfer bridge for MacSuites"
+license = "MIT"
+repository = "https://github.com/skyjuice/MacFiles"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6.0"
+notify = "6.1"
+objc2 = "0.5"
+objc2-app-kit = { version = "0.2", features = [
+    "NSApplication",
+    "NSAppearance",
+    "NSColor",
+    "NSDockTile",
+    "NSEvent",
+    "NSGraphics",
+    "NSMenu",
+    "NSMenuItem",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSView",
+    "NSVisualEffectView",
+    "NSWindow",
+    "NSWorkspace",
+] }
+objc2-foundation = { version = "0.2", features = [
+    "NSArray",
+    "NSGeometry",
+    "NSString",
+] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tao = "0.30"
+tray-icon = "0.19"
+wry = "0.47"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
