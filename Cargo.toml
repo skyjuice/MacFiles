@@ -1,9 +1,9 @@
 [package]
 name = "macfiles"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 authors = ["kimi"]
-description = "Native macOS Liquid Glass file explorer & automated SharePoint/OneDrive airtight transfer bridge for MacSuites"
+description = "Native macOS Liquid Glass dual-pane file commander & automated cloud storage airtight transfer bridge for MacSuites"
 license = "MIT"
 repository = "https://github.com/skyjuice/MacFiles"
 

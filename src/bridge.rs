@@ -30,6 +30,8 @@ const TEMP_SUFFIXES: &[&str] = &[
     ".part",
     ".onedrivetmp",
     ".icloud",
+    ".gdownload",
+    ".drivedownload",
 ];
 
 pub const MANIFEST_FILENAME: &str = "MACFILES_MANIFEST.json";

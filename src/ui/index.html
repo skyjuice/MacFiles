@@ -948,7 +948,7 @@ svg { display: block; flex-shrink: 0; }
 }
 .recent-chip:hover { filter: brightness(1.12); }
 
-/* AI Tool Row in Settings */
+/* AI Tool Row & Cloud Storage Row in Settings */
 .ai-edit-row {
   display: grid;
   grid-template-columns: 36px 26px minmax(110px, 1.1fr) 114px minmax(120px, 1.3fr) 74px 28px;
@@ -958,6 +958,35 @@ svg { display: block; flex-shrink: 0; }
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--card-bg);
+}
+.cloud-edit-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cloud-edit-top {
+  display: grid;
+  grid-template-columns: 36px minmax(120px, 1.4fr) 152px 62px 26px;
+  align-items: center;
+  gap: 7px;
+}
+.cloud-auto-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line-soft);
+  background: var(--card-bg-subtle);
+  font-size: 11.5px;
+}
+.cloud-auto-row.is-hidden {
+  opacity: 0.62;
+  border-style: dashed;
 }
 .dock-bar {
   height: 38px;
@@ -1380,9 +1409,9 @@ svg { display: block; flex-shrink: 0; }
         </button>
       </div>
 
-      <button class="btn primary" id="btnStagePrimary" title="Stage selected items to SharePoint with SHA-256 + Windows deploy script (⌘⇧S)">
+      <button class="btn primary" id="btnStagePrimary" title="Stage selected items to Cloud Outbound with SHA-256 + Windows deploy script (⌘⇧S)">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-        <span>Stage to SharePoint</span>
+        <span>Stage to Cloud</span>
       </button>
 
       <button class="btn icon-only" id="btnSettings" title="Settings & Automation (⌘,)">
@@ -1424,7 +1453,7 @@ svg { display: block; flex-shrink: 0; }
         <button class="spine-btn emerald" id="spSyncLR" title="Smart Sync: Copy only new/newer files Left → Right">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         </button>
-        <button class="spine-btn" id="spStage" title="Verified SharePoint Stage (Manifest + Windows .ps1)">
+        <button class="spine-btn" id="spStage" title="Verified Cloud Stage (Manifest + Windows .ps1)">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
         </button>
       </div>
@@ -1666,8 +1695,13 @@ svg { display: block; flex-shrink: 0; }
       const home = snap.home || '/';
       const cfg = snap.config;
       const leftStart = cfg.projects_root && snap.projects.length > 0 ? cfg.projects_root : home;
+      const storages = Array.isArray(snap.cloud_storages) ? snap.cloud_storages : [];
+      const preferredCloud = storages.find((c) => c.exists && c.is_custom)
+        || storages.find((c) => c.exists && c.is_shared)
+        || storages.find((c) => c.exists)
+        || (snap.libraries.find((l) => l.kind === 'shared') || snap.libraries[0]);
       const rightStart = cfg.outbound_folder
-        || (snap.libraries.find((l) => l.kind === 'shared') || snap.libraries[0] || {}).path
+        || (preferredCloud && preferredCloud.path)
         || (cfg.inbound_folders[0])
         || home;
 
@@ -1748,13 +1782,58 @@ svg { display: block; flex-shrink: 0; }
     return Math.floor(s / 86400) + 'd ago';
   }
 
+  const CLOUD_PROVIDERS = [
+    { value: 'google_drive', label: 'Google Drive', badge: 'GD' },
+    { value: 'sharepoint', label: 'SharePoint', badge: 'SP' },
+    { value: 'onedrive', label: 'OneDrive', badge: 'OD' },
+    { value: 'icloud', label: 'iCloud Drive', badge: 'IC' },
+    { value: 'dropbox', label: 'Dropbox', badge: 'DB' },
+    { value: 'box', label: 'Box', badge: 'BX' },
+    { value: 'nextcloud', label: 'Nextcloud / ownCloud', badge: 'NC' },
+    { value: 'custom', label: 'Custom / NAS / rclone', badge: 'CL' },
+  ];
+
+  function providerInfo(val) {
+    return CLOUD_PROVIDERS.find((p) => p.value === val) || CLOUD_PROVIDERS[CLOUD_PROVIDERS.length - 1];
+  }
+
+  function providerPillClass(provider, isCustom) {
+    if (provider === 'sharepoint') return 'ok';
+    if (provider === 'google_drive') return 'warn';
+    if (provider === 'onedrive' || provider === 'icloud' || provider === 'dropbox' || provider === 'box') return 'cyan';
+    return isCustom ? 'info' : 'cyan';
+  }
+
+  function matchedCloudStorage(path) {
+    if (!path || !state.snap) return null;
+    const p = path.replace(/\/+$/, '').toLowerCase();
+    const storages = Array.isArray(state.snap.cloud_storages) ? state.snap.cloud_storages : [];
+    let best = null;
+    let bestLen = 0;
+    for (const st of storages) {
+      const sp = (st.path || '').replace(/\/+$/, '').toLowerCase();
+      if (!sp) continue;
+      if ((p === sp || p.startsWith(sp + '/')) && sp.length > bestLen) {
+        best = st;
+        bestLen = sp.length;
+      }
+    }
+    if (best) return best;
+    if (p.includes('/library/mobile documents/com~apple~clouddocs')) {
+      return { name: 'iCloud Drive', provider: 'icloud', badge: 'IC' };
+    }
+    if (p.includes('/library/cloudstorage/')) {
+      return { name: 'Cloud Storage', provider: 'custom', badge: 'CL' };
+    }
+    const out = (state.snap.config.outbound_folder || '').replace(/\/+$/, '').toLowerCase();
+    if (out && (p === out || p.startsWith(out + '/'))) {
+      return { name: 'Cloud Outbound', provider: 'custom', badge: 'OUT' };
+    }
+    return null;
+  }
+
   function isCloudPath(path) {
-    if (!path || !state.snap) return false;
-    const p = path.toLowerCase();
-    if (p.includes('/library/cloudstorage/onedrive') || p.includes('/onedrive')) return true;
-    const out = (state.snap.config.outbound_folder || '').toLowerCase();
-    if (out && (p === out || p.startsWith(out + '/'))) return true;
-    return false;
+    return Boolean(matchedCloudStorage(path));
   }
 
   function fileSvg(ext, isDir) {
@@ -2034,13 +2113,16 @@ svg { display: block; flex-shrink: 0; }
     for (const q of s.quick_places) html += navItem(q.name, q.path);
     html += `</div></div>`;
 
-    html += `<div><div class="sb-sec-head"><span>OneDrive &amp; SharePoint</span><span class="pill cyan">${s.libraries.length}</span></div><div class="sb-list">`;
-    if (s.libraries.length === 0) {
-      html += `<div style="padding:4px 8px;font-size:11px;color:var(--muted-soft);">No CloudStorage libraries detected yet.</div>`;
+    const cloudList = Array.isArray(s.cloud_storages) ? s.cloud_storages : [];
+    html += `<div><div class="sb-sec-head"><span>Cloud Storage</span><span style="display:inline-flex;align-items:center;gap:4px;"><span class="pill cyan">${cloudList.length}</span><button class="btn sm icon-only ghost" id="sbAddCloud" title="Add Online / Cloud Storage (Google Drive, OneDrive, NAS, rclone…)">+</button></span></div><div class="sb-list">`;
+    if (cloudList.length === 0) {
+      html += `<div class="sb-row" id="sbAddCloudEmpty"><span class="sb-label">Add Online Storage…</span><span class="pill cyan">+ ADD</span></div>`;
     } else {
-      for (const lib of s.libraries) {
-        const tag = lib.kind === 'shared' ? '<span class="pill ok">SP</span>' : '<span class="pill cyan">OD</span>';
-        html += navItem(lib.name, lib.path, tag);
+      for (const st of cloudList) {
+        const cls = providerPillClass(st.provider, st.is_custom);
+        const badgeText = st.badge || providerInfo(st.provider).badge;
+        const tag = `<span class="pill ${cls}" title="${esc(providerInfo(st.provider).label)}${st.is_custom ? ' · Custom' : ' · Auto-detected'}">${esc(badgeText)}</span>`;
+        html += navItem(st.name, st.path, tag);
       }
     }
     html += `</div></div>`;
@@ -2080,6 +2162,10 @@ svg { display: block; flex-shrink: 0; }
     sc.querySelectorAll('[data-open-r]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); state.activePane = 'right'; if (state.layout === 'single') state.layout = 'dual'; navigatePane('right', b.dataset.openR); };
     });
+    const addCloudBtn = document.getElementById('sbAddCloud');
+    if (addCloudBtn) addCloudBtn.onclick = () => promptAddCloudStorage();
+    const addCloudEmpty = document.getElementById('sbAddCloudEmpty');
+    if (addCloudEmpty) addCloudEmpty.onclick = () => promptAddCloudStorage();
     const setOut = document.getElementById('sbSetOutbound');
     if (setOut) setOut.onclick = () => openSettings('folders');
     const np = document.getElementById('sbNewProj');
@@ -2115,7 +2201,8 @@ svg { display: block; flex-shrink: 0; }
     const cur = panePath(paneId);
     const tab = activeTab(paneId);
     const isAct = state.activePane === paneId;
-    const cloud = isCloudPath(cur);
+    const cloudMatch = matchedCloudStorage(cur);
+    const cloud = Boolean(cloudMatch);
     const rows = paneRows(paneId);
     const diffMap = state.compareMode && state.compareResult
       ? (paneId === 'left' ? state.compareResult.left_status : state.compareResult.right_status)
@@ -2124,7 +2211,7 @@ svg { display: block; flex-shrink: 0; }
     el.classList.toggle('active', isAct);
 
     const roleLabel = cloud
-      ? 'SharePoint / OneDrive'
+      ? (cloudMatch.name || providerInfo(cloudMatch.provider).label)
       : (paneId === 'left' ? 'Local Mac' : 'Target Pane');
 
     const tabsHtml = p.tabs.map((t) => {
@@ -3066,9 +3153,96 @@ svg { display: block; flex-shrink: 0; }
     } catch (err) { showToast(err.message, 'error'); return null; }
   }
 
+  function promptAddCloudStorage() {
+    const provOpts = CLOUD_PROVIDERS.map((p) => `<option value="${esc(p.value)}">${esc(p.label)} (${esc(p.badge)})</option>`).join('');
+    const wrap = document.getElementById('promptModal');
+    let pickedPath = '';
+    wrap.innerHTML = `<div class="modal sm" role="dialog">
+      <div class="modal-head"><h2>Add Online / Cloud Storage</h2><button class="btn sm icon-only ghost" id="acClose">×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Synced / Mounted Folder</label>
+          <div class="path-row">
+            <code class="path-code" id="acPathCode">(Choose a Google Drive, SharePoint, Dropbox, NAS, or rclone folder)</code>
+            <button class="btn sm" id="acPick">Choose…</button>
+          </div>
+          <div class="hint">Any local sync folder, macOS CloudStorage drive, or mounted volume works seamlessly with live sync status and transfers.</div>
+        </div>
+        <div class="field">
+          <label>Display Name</label>
+          <input class="input-sm" id="acName" placeholder="e.g. Google Drive — Work, Team Shared Drive, Office NAS">
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Provider</label>
+            <select class="select-sm" id="acProv">${provOpts}</select>
+          </div>
+          <div class="field">
+            <label>Short Badge (optional)</label>
+            <input class="input-sm mono" id="acBadge" maxlength="4" placeholder="GD">
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:7px;font-size:12px;">
+          <input type="checkbox" id="acOpenRight" checked> Open immediately in Right Pane
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="acCancel">Cancel</button>
+        <button class="btn primary" id="acSave">Add Storage</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+    const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+    const nameEl = document.getElementById('acName');
+    const provEl = document.getElementById('acProv');
+    const badgeEl = document.getElementById('acBadge');
+    const pathEl = document.getElementById('acPathCode');
+
+    provEl.onchange = () => {
+      badgeEl.placeholder = providerInfo(provEl.value).badge;
+    };
+    document.getElementById('acPick').onclick = async () => {
+      const defStart = state.snap.home ? state.snap.home + '/Library/CloudStorage' : '/';
+      const p = await callIpc('choose_folder', { prompt: 'Choose Online / Cloud Storage folder', default_path: pickedPath || defStart });
+      if (!p) return;
+      pickedPath = p;
+      pathEl.textContent = p;
+      const lower = p.toLowerCase();
+      if (lower.includes('googledrive') || lower.includes('google drive')) provEl.value = 'google_drive';
+      else if (lower.includes('sharedlibraries') || lower.includes('sharepoint')) provEl.value = 'sharepoint';
+      else if (lower.includes('onedrive')) provEl.value = 'onedrive';
+      else if (lower.includes('clouddocs') || lower.includes('icloud')) provEl.value = 'icloud';
+      else if (lower.includes('dropbox')) provEl.value = 'dropbox';
+      else if (lower.includes('/box')) provEl.value = 'box';
+      else if (lower.includes('nextcloud') || lower.includes('owncloud')) provEl.value = 'nextcloud';
+      else provEl.value = 'custom';
+      badgeEl.placeholder = providerInfo(provEl.value).badge;
+      if (!nameEl.value.trim()) nameEl.value = baseName(p);
+    };
+
+    document.getElementById('acClose').onclick = close;
+    document.getElementById('acCancel').onclick = close;
+    document.getElementById('acSave').onclick = () => {
+      if (!pickedPath) {
+        showToast('Please choose a storage folder first', 'error');
+        return;
+      }
+      const name = nameEl.value.trim() || baseName(pickedPath);
+      const provider = provEl.value;
+      const badge = badgeEl.value.trim().toUpperCase();
+      const openRight = document.getElementById('acOpenRight').checked;
+      close();
+      postIpc({ cmd: 'add_custom_cloud_storage', name, path: pickedPath, provider, badge });
+      if (openRight) {
+        if (state.layout === 'single') state.layout = 'dual';
+        navigatePane('right', pickedPath);
+      }
+    };
+  }
+
   async function promptStageSelected(fromPane = state.activePane) {
     if (!state.snap.config.outbound_folder) {
-      showToast('Set your Outbound SharePoint/OneDrive folder in Settings first', 'error');
+      showToast('Set your Outbound Cloud Staging folder in Settings first', 'error');
       openSettings('folders');
       return;
     }
@@ -3079,7 +3253,7 @@ svg { display: block; flex-shrink: 0; }
 
     const wrap = document.getElementById('promptModal');
     wrap.innerHTML = `<div class="modal sm" role="dialog">
-      <div class="modal-head"><h2>Stage ${paths.length} item${paths.length === 1 ? '' : 's'} to SharePoint</h2><button class="btn sm icon-only ghost" id="stClose">×</button></div>
+      <div class="modal-head"><h2>Stage ${paths.length} item${paths.length === 1 ? '' : 's'} to Cloud Outbound</h2><button class="btn sm icon-only ghost" id="stClose">×</button></div>
       <div class="modal-body">
         <div class="field">
           <label>Target Server Profile</label>
@@ -3135,7 +3309,7 @@ svg { display: block; flex-shrink: 0; }
         { label: `Copy to ${opp === 'right' ? 'Right' : 'Left'} Pane`, kbd: 'F5', act: () => transferBetweenPanes(paneId, opp, 'copy') },
         { label: `Move to ${opp === 'right' ? 'Right' : 'Left'} Pane`, kbd: 'F6', act: () => transferBetweenPanes(paneId, opp, 'move') },
       ] : []),
-      { label: 'Stage to SharePoint (Manifest + PS1)…', kbd: '⌘⇧S', act: () => promptStageSelected(paneId) },
+      { label: 'Stage to Cloud Outbound (Manifest + PS1)…', kbd: '⌘⇧S', act: () => promptStageSelected(paneId) },
       { sep: true },
       { label: 'Copy Path', kbd: '⌘⇧C', act: () => { postIpc({ cmd: 'copy_text', text: p }); showToast('Copied path'); } },
       { label: 'Copy cd Command', act: () => { postIpc({ cmd: 'copy_text', text: `cd '${dir.replace(/'/g, "'\\''")}'` }); showToast('Copied cd command'); } },
@@ -3204,38 +3378,125 @@ svg { display: block; flex-shrink: 0; }
     const wrap = document.getElementById('settingsModal');
     if (!state.settingsOpen || !state.settingsDraft) { wrap.classList.add('hidden'); return; }
     const d = state.settingsDraft;
+    d.custom_cloud_storages = Array.isArray(d.custom_cloud_storages) ? d.custom_cloud_storages : [];
+    d.hidden_cloud_paths = Array.isArray(d.hidden_cloud_paths) ? d.hidden_cloud_paths : [];
     const firstRun = !state.snap.config.setup_done;
-    const sharedLibs = state.snap.libraries.filter((l) => l.kind === 'shared');
-    const personalLibs = state.snap.libraries.filter((l) => l.kind === 'personal');
+    const snapClouds = Array.isArray(state.snap.cloud_storages) ? state.snap.cloud_storages : [];
+    const hiddenSet = new Set(d.hidden_cloud_paths.map((p) => p.replace(/\/+$/, '').toLowerCase()));
+    const visibleAutoClouds = snapClouds.filter((c) => !c.is_custom && !hiddenSet.has((c.path || '').replace(/\/+$/, '').toLowerCase()));
+
+    // Unified list of available cloud storages for one-click Inbound/Projects/Outbound quick chips
+    const allCloudChoices = [];
+    const seenChipPaths = new Set();
+    for (const c of d.custom_cloud_storages) {
+      if (c.enabled && c.path && c.path.trim()) {
+        const key = c.path.replace(/\/+$/, '').toLowerCase();
+        if (!seenChipPaths.has(key)) {
+          seenChipPaths.add(key);
+          allCloudChoices.push({
+            name: c.name || baseName(c.path),
+            path: c.path,
+            badge: (c.badge || providerInfo(c.provider).badge).toUpperCase(),
+            provider: c.provider,
+          });
+        }
+      }
+    }
+    for (const c of visibleAutoClouds) {
+      const key = (c.path || '').replace(/\/+$/, '').toLowerCase();
+      if (key && !seenChipPaths.has(key)) {
+        seenChipPaths.add(key);
+        allCloudChoices.push({
+          name: c.name,
+          path: c.path,
+          badge: c.badge || providerInfo(c.provider).badge,
+          provider: c.provider,
+        });
+      }
+    }
 
     let bodyHtml = '';
     if (state.settingsTab === 'folders') {
+      const provOpts = (cur) => CLOUD_PROVIDERS.map((p) =>
+        `<option value="${esc(p.value)}" ${cur === p.value ? 'selected' : ''}>${esc(p.label)}</option>`
+      ).join('');
       bodyHtml = `
-        ${firstRun ? `<div class="glass-card"><div class="card-meta" style="color:var(--ink);"><strong>Welcome to MacFiles Dual-Pane Commander!</strong> Point Left at your Mac projects and Right at your synced SharePoint / OneDrive library for effortless airtight transfers to Windows &amp; servers.</div></div>` : ''}
+        ${firstRun ? `<div class="glass-card"><div class="card-meta" style="color:var(--ink);"><strong>Welcome to MacFiles Dual-Pane Commander!</strong> Point Left at your Mac projects and Right at any synced online storage (Google Drive, SharePoint, OneDrive, iCloud, Dropbox, or custom NAS/rclone) for effortless transfers to Windows &amp; servers.</div></div>` : ''}
+
         <div class="field">
-          <label>Watched Inbound Folders (Windows → SharePoint → Mac)</label>
+          <div class="card-row">
+            <div style="flex:1;">
+              <label>Online / Cloud Storages</label>
+              <div class="hint">Auto-detects Google Drive, SharePoint, OneDrive, iCloud Drive, Dropbox, Box, and Nextcloud — or define any custom folder, Shared Drive, rclone mount, or NAS path below.</div>
+            </div>
+            <button class="btn sm primary" id="stAddCloud">+ Add Storage</button>
+          </div>
+          ${d.custom_cloud_storages.length > 0 ? `
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+              ${d.custom_cloud_storages.map((c, i) => `
+                <div class="cloud-edit-card" data-cidx="${i}">
+                  <div class="cloud-edit-top">
+                    <label class="switch" title="Show in sidebar"><input type="checkbox" data-cf-bool="enabled" ${c.enabled ? 'checked' : ''}><span class="switch-track"></span></label>
+                    <input class="input-sm" data-cf="name" value="${esc(c.name)}" placeholder="Storage Name">
+                    <select class="select-sm" data-cf="provider">${provOpts(c.provider)}</select>
+                    <input class="input-sm mono" data-cf="badge" maxlength="4" value="${esc(c.badge)}" placeholder="${esc(providerInfo(c.provider).badge)}" title="Short 2–4 char badge">
+                    <button class="btn sm icon-only ghost" data-rm-cloud="${i}" title="Remove">×</button>
+                  </div>
+                  <div class="path-row">
+                    <code class="path-code">${esc(c.path || '(Choose synced or mounted folder)')}</code>
+                    <button class="btn sm" data-pick-cloud="${i}">Choose…</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+          ${visibleAutoClouds.length > 0 || d.hidden_cloud_paths.length > 0 ? `
+            <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+              ${visibleAutoClouds.map((c) => `
+                <div class="cloud-auto-row">
+                  <span class="pill ${providerPillClass(c.provider, false)}">${esc(c.badge)}</span>
+                  <strong style="white-space:nowrap;">${esc(c.name)}</strong>
+                  <code class="path-code" style="color:var(--muted);">${esc(c.path)}</code>
+                  <span class="pill">Auto</span>
+                  <button class="btn sm ghost" data-hide-cloud="${esc(c.path)}" title="Hide from sidebar">Hide</button>
+                </div>
+              `).join('')}
+              ${d.hidden_cloud_paths.map((hp, hi) => `
+                <div class="cloud-auto-row is-hidden">
+                  <span class="pill">Hidden</span>
+                  <code class="path-code" style="color:var(--muted);">${esc(hp)}</code>
+                  <button class="btn sm" data-unhide-cloud="${hi}">Show</button>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div style="height:1px;background:var(--line);"></div>
+
+        <div class="field">
+          <label>Watched Inbound Folders (Windows → Cloud → Mac)</label>
           <div class="hint">Outbound folder is automatically excluded to prevent feedback loops.</div>
           <ul class="path-list">
             ${d.inbound_folders.map((p, i) => `<li class="path-row"><code class="path-code">${esc(p)}</code><button class="btn sm icon-only ghost" data-rm-in="${i}">×</button></li>`).join('')}
           </ul>
           <div class="chip-row">
             <button class="btn sm" id="stAddIn">+ Choose Folder…</button>
-            ${sharedLibs.filter((l) => !d.inbound_folders.includes(l.path)).map((l) => `<button class="btn sm" data-add-in="${esc(l.path)}">+ SP: ${esc(l.name)}</button>`).join('')}
+            ${allCloudChoices.filter((c) => !d.inbound_folders.includes(c.path)).slice(0, 6).map((c) => `<button class="btn sm" data-add-in="${esc(c.path)}">+ ${esc(c.badge)}: ${esc(c.name)}</button>`).join('')}
           </div>
         </div>
 
         <div class="field">
           <label>Projects Root Folder</label>
           <div class="path-row"><code class="path-code">${esc(d.projects_root || '(not set)')}</code><button class="btn sm" id="stPickProj">Choose…</button></div>
-          <div class="chip-row">${personalLibs.map((l) => `<button class="btn sm" data-set-proj="${esc(l.path + '/Projects')}">Use OneDrive (${esc(l.name)}/Projects)</button>`).join('')}</div>
+          <div class="chip-row">${allCloudChoices.slice(0, 5).map((c) => `<button class="btn sm" data-set-proj="${esc(c.path + '/Projects')}">Use ${esc(c.badge)}: ${esc(c.name)}/Projects</button>`).join('')}</div>
         </div>
 
         <div class="field">
-          <label>Outbound SharePoint Staging Folder (Mac → SharePoint → Windows → Server)</label>
+          <label>Outbound Cloud Staging Folder (Mac → Cloud → Windows → Server)</label>
           <div class="path-row"><code class="path-code">${esc(d.outbound_folder || '(not set)')}</code><button class="btn sm" id="stPickOut">Choose…</button></div>
           <div class="chip-row">
-            ${sharedLibs.map((l) => `<button class="btn sm" data-set-out="${esc(l.path + '/Outbound')}">Use ${esc(l.name)}/Outbound</button>`).join('')}
-            ${personalLibs.map((l) => `<button class="btn sm" data-set-out="${esc(l.path + '/Outbound')}">Use ${esc(l.name)}/Outbound</button>`).join('')}
+            ${allCloudChoices.slice(0, 6).map((c) => `<button class="btn sm" data-set-out="${esc(c.path + '/Outbound')}">Use ${esc(c.badge)}: ${esc(c.name)}/Outbound</button>`).join('')}
           </div>
         </div>
 
@@ -3253,11 +3514,11 @@ svg { display: block; flex-shrink: 0; }
 
         <div class="grid-2">
           <div class="toggle-row">
-            <div><strong style="font-size:12px;">Watch Subfolders Recursively</strong><div class="hint">Detect files inside nested SharePoint folders</div></div>
+            <div><strong style="font-size:12px;">Watch Subfolders Recursively</strong><div class="hint">Detect files inside nested cloud folders</div></div>
             <label class="switch"><input type="checkbox" id="stRec" ${d.watch_recursive ? 'checked' : ''}><span class="switch-track"></span></label>
           </div>
           <div class="toggle-row">
-            <div><strong style="font-size:12px;">Auto-Sanitize SharePoint Names</strong><div class="hint">Fix Windows/SharePoint illegal chars automatically</div></div>
+            <div><strong style="font-size:12px;">Auto-Sanitize Cross-Platform Names</strong><div class="hint">Fix Windows / SharePoint / OneDrive illegal chars automatically</div></div>
             <label class="switch"><input type="checkbox" id="stSan" ${d.sanitize_sharepoint_names ? 'checked' : ''}><span class="switch-track"></span></label>
           </div>
         </div>
@@ -3276,7 +3537,7 @@ svg { display: block; flex-shrink: 0; }
             </div>
             <div class="grid-3">
               <div class="field"><label>Profile Name</label><input class="input-sm" data-tf="name" value="${esc(t.name)}"></div>
-              <div class="field"><label>SharePoint Subfolder</label><input class="input-sm" data-tf="subfolder" value="${esc(t.subfolder)}"></div>
+              <div class="field"><label>Cloud Subfolder</label><input class="input-sm" data-tf="subfolder" value="${esc(t.subfolder)}"></div>
               <div class="field"><label>Windows Transfer Method</label>
                 <select class="select-sm" data-tf="transfer_method">
                   <option value="scp" ${t.transfer_method === 'scp' ? 'selected' : ''}>OpenSSH SCP</option>
@@ -3313,7 +3574,7 @@ svg { display: block; flex-shrink: 0; }
       const tOpts = (sid) => d.server_targets.map((t) => `<option value="${esc(t.id)}" ${t.id === sid ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
       bodyHtml = `
         <div class="card-row">
-          <div style="flex:1;"><strong>Outbound Auto-Sync Pipelines (Mac → SharePoint)</strong><div class="hint">Watch local build/export folders and push changes automatically to SharePoint.</div></div>
+          <div style="flex:1;"><strong>Outbound Auto-Sync Pipelines (Mac → Cloud)</strong><div class="hint">Watch local build/export folders and push changes automatically to your Outbound cloud folder.</div></div>
           <button class="btn sm emerald" id="stAddPipe">+ Add Pipeline</button>
         </div>
         ${d.auto_sync_pipelines.map((p, i) => `
@@ -3335,7 +3596,7 @@ svg { display: block; flex-shrink: 0; }
         <div style="height:1px;background:var(--line);"></div>
 
         <div class="card-row">
-          <div style="flex:1;"><strong>Inbound Auto-Route Rules (SharePoint → Mac Projects)</strong><div class="hint">Automatically move/copy matching incoming files into project folders.</div></div>
+          <div style="flex:1;"><strong>Inbound Auto-Route Rules (Cloud → Mac Projects)</strong><div class="hint">Automatically move/copy matching incoming files into project folders.</div></div>
           <button class="btn sm primary" id="stAddRule">+ Add Rule</button>
         </div>
         ${d.auto_route_rules.map((r, i) => {
@@ -3458,6 +3719,12 @@ svg { display: block; flex-shrink: 0; }
 
     const syncDraft = () => {
       if (state.settingsTab === 'folders') {
+        wrap.querySelectorAll('[data-cidx]').forEach((card) => {
+          const c = d.custom_cloud_storages[Number(card.dataset.cidx)];
+          if (!c) return;
+          card.querySelectorAll('[data-cf]').forEach((el) => { c[el.dataset.cf] = el.value; });
+          card.querySelectorAll('[data-cf-bool]').forEach((el) => { c[el.dataset.cfBool] = el.checked; });
+        });
         const ex = document.getElementById('stExts');
         if (ex) d.watch_extensions = ex.value.split(/[,\s]+/).map((s) => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean);
         d.conflict_policy = document.getElementById('stConflict').value;
@@ -3507,13 +3774,75 @@ svg { display: block; flex-shrink: 0; }
     };
 
     if (state.settingsTab === 'folders') {
+      document.getElementById('stAddCloud').onclick = () => {
+        syncDraft();
+        d.custom_cloud_storages = d.custom_cloud_storages || [];
+        d.custom_cloud_storages.push({
+          id: 'cloud-' + Date.now(),
+          name: 'Google Drive',
+          path: '',
+          provider: 'google_drive',
+          badge: '',
+          enabled: true,
+        });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-cloud]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          d.custom_cloud_storages.splice(Number(b.dataset.rmCloud), 1);
+          renderSettingsModal();
+        };
+      });
+      wrap.querySelectorAll('[data-pick-cloud]').forEach((b) => {
+        b.onclick = async () => {
+          syncDraft();
+          const idx = Number(b.dataset.pickCloud);
+          const cur = d.custom_cloud_storages[idx];
+          if (!cur) return;
+          const defPath = cur.path || (state.snap.home ? state.snap.home + '/Library/CloudStorage' : '/');
+          const p = await callIpc('choose_folder', { prompt: 'Choose Online / Cloud Storage folder', default_path: defPath });
+          if (p) {
+            cur.path = p;
+            if (!cur.name || cur.name === 'Google Drive' || cur.name === 'Custom Storage') {
+              cur.name = baseName(p);
+            }
+            const lower = p.toLowerCase();
+            if (lower.includes('googledrive') || lower.includes('google drive')) cur.provider = 'google_drive';
+            else if (lower.includes('sharedlibraries') || lower.includes('sharepoint')) cur.provider = 'sharepoint';
+            else if (lower.includes('onedrive')) cur.provider = 'onedrive';
+            else if (lower.includes('clouddocs') || lower.includes('icloud')) cur.provider = 'icloud';
+            else if (lower.includes('dropbox')) cur.provider = 'dropbox';
+            else if (lower.includes('/box')) cur.provider = 'box';
+            else if (lower.includes('nextcloud') || lower.includes('owncloud')) cur.provider = 'nextcloud';
+            renderSettingsModal();
+          }
+        };
+      });
+      wrap.querySelectorAll('[data-hide-cloud]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          const hp = b.dataset.hideCloud;
+          if (hp && !d.hidden_cloud_paths.includes(hp)) {
+            d.hidden_cloud_paths.push(hp);
+            renderSettingsModal();
+          }
+        };
+      });
+      wrap.querySelectorAll('[data-unhide-cloud]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          d.hidden_cloud_paths.splice(Number(b.dataset.unhideCloud), 1);
+          renderSettingsModal();
+        };
+      });
       wrap.querySelectorAll('[data-rm-in]').forEach((b) => { b.onclick = () => { syncDraft(); d.inbound_folders.splice(Number(b.dataset.rmIn), 1); renderSettingsModal(); }; });
       wrap.querySelectorAll('[data-add-in]').forEach((b) => { b.onclick = () => { syncDraft(); d.inbound_folders.push(b.dataset.addIn); renderSettingsModal(); }; });
       wrap.querySelectorAll('[data-set-proj]').forEach((b) => { b.onclick = () => { syncDraft(); d.projects_root = b.dataset.setProj; renderSettingsModal(); }; });
       wrap.querySelectorAll('[data-set-out]').forEach((b) => { b.onclick = () => { syncDraft(); d.outbound_folder = b.dataset.setOut; renderSettingsModal(); }; });
       document.getElementById('stAddIn').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Inbound folder', default_path: state.snap.home }); if (p && !d.inbound_folders.includes(p)) { d.inbound_folders.push(p); renderSettingsModal(); } };
       document.getElementById('stPickProj').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Projects root', default_path: d.projects_root || state.snap.home }); if (p) { d.projects_root = p; renderSettingsModal(); } };
-      document.getElementById('stPickOut').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Outbound SharePoint folder', default_path: d.outbound_folder || state.snap.home }); if (p) { d.outbound_folder = p; renderSettingsModal(); } };
+      document.getElementById('stPickOut').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Outbound Cloud Staging folder', default_path: d.outbound_folder || state.snap.home }); if (p) { d.outbound_folder = p; renderSettingsModal(); } };
     } else if (state.settingsTab === 'targets') {
       document.getElementById('stAddTarget').onclick = () => {
         syncDraft();

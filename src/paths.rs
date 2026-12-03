@@ -1,7 +1,10 @@
 //! Pure path utilities, OneDrive/SharePoint library detection, glob matching,
 //! and SharePoint/Windows filename validation & sanitization.
 
-use crate::model::{OneDriveKind, OneDriveLibrary};
+use crate::model::{
+    CloudProvider, CloudStorageItem, CustomCloudStorage, OneDriveKind, OneDriveLibrary,
+};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -362,6 +365,358 @@ pub fn detect_onedrive_in_cloud_storage(cloud_storage_dir: &Path) -> Vec<OneDriv
 
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     out
+}
+
+/// Dynamically detects ALL cloud/online storage mounts inside a macOS `CloudStorage` directory:
+/// OneDrive, SharePoint Shared Libraries, Google Drive (expanding `My Drive` / `Shared drives`),
+/// Dropbox, Box, Nextcloud, pCloud, Proton Drive, MEGA, Synology Drive, and any other FileProvider.
+pub fn detect_cloud_in_cloud_storage_dir(cloud_storage_dir: &Path) -> Vec<CloudStorageItem> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(cloud_storage_dir) else {
+        return out;
+    };
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+
+        if name.starts_with("OneDrive-SharedLibraries-") {
+            if let Ok(sites) = fs::read_dir(&path) {
+                for site in sites.flatten() {
+                    let sp = site.path();
+                    if sp.is_dir() {
+                        let sname = site.file_name().to_string_lossy().to_string();
+                        if !sname.starts_with('.') {
+                            let full = sp.to_string_lossy().to_string();
+                            out.push(CloudStorageItem {
+                                id: format!("auto:sp:{full}"),
+                                name: sname,
+                                path: full,
+                                provider: CloudProvider::SharePoint,
+                                badge: "SP".to_string(),
+                                is_custom: false,
+                                is_shared: true,
+                                exists: true,
+                            });
+                        }
+                    }
+                }
+            }
+        } else if name.starts_with("OneDrive-") || name == "OneDrive" {
+            let clean = name
+                .strip_prefix("OneDrive-")
+                .filter(|s| !s.is_empty())
+                .unwrap_or("OneDrive")
+                .to_string();
+            let full = path.to_string_lossy().to_string();
+            out.push(CloudStorageItem {
+                id: format!("auto:od:{full}"),
+                name: clean,
+                path: full,
+                provider: CloudProvider::OneDrive,
+                badge: "OD".to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        } else if lower.starts_with("googledrive") || lower.starts_with("google drive") {
+            let acct = name
+                .strip_prefix("GoogleDrive-")
+                .or_else(|| name.strip_prefix("Google Drive - "))
+                .or_else(|| name.strip_prefix("Google Drive-"))
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Google Drive");
+
+            let my_drive = path.join("My Drive");
+            let shared_drives = path.join("Shared drives");
+            let mut added_sub = false;
+
+            if my_drive.is_dir() {
+                let full = my_drive.to_string_lossy().to_string();
+                let label = if acct == "Google Drive" {
+                    "Google Drive · My Drive".to_string()
+                } else {
+                    format!("Google Drive ({acct})")
+                };
+                out.push(CloudStorageItem {
+                    id: format!("auto:gd:{full}"),
+                    name: label,
+                    path: full,
+                    provider: CloudProvider::GoogleDrive,
+                    badge: "GD".to_string(),
+                    is_custom: false,
+                    is_shared: false,
+                    exists: true,
+                });
+                added_sub = true;
+            }
+            if shared_drives.is_dir() {
+                let full = shared_drives.to_string_lossy().to_string();
+                out.push(CloudStorageItem {
+                    id: format!("auto:gd-shared:{full}"),
+                    name: format!("Shared Drives ({acct})"),
+                    path: full,
+                    provider: CloudProvider::GoogleDrive,
+                    badge: "GD".to_string(),
+                    is_custom: false,
+                    is_shared: true,
+                    exists: true,
+                });
+                added_sub = true;
+            }
+            if !added_sub {
+                let full = path.to_string_lossy().to_string();
+                out.push(CloudStorageItem {
+                    id: format!("auto:gd:{full}"),
+                    name: format!("Google Drive ({acct})"),
+                    path: full,
+                    provider: CloudProvider::GoogleDrive,
+                    badge: "GD".to_string(),
+                    is_custom: false,
+                    is_shared: false,
+                    exists: true,
+                });
+            }
+        } else if lower.starts_with("dropbox") {
+            let full = path.to_string_lossy().to_string();
+            out.push(CloudStorageItem {
+                id: format!("auto:db:{full}"),
+                name: name.replace("Dropbox-", "Dropbox · "),
+                path: full,
+                provider: CloudProvider::Dropbox,
+                badge: "DB".to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        } else if lower == "box-box" || lower.starts_with("box-") || lower == "box" {
+            let full = path.to_string_lossy().to_string();
+            let clean = if lower == "box-box" {
+                "Box".to_string()
+            } else {
+                name
+            };
+            out.push(CloudStorageItem {
+                id: format!("auto:bx:{full}"),
+                name: clean,
+                path: full,
+                provider: CloudProvider::Box,
+                badge: "BX".to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        } else if lower.contains("nextcloud") || lower.contains("owncloud") {
+            let full = path.to_string_lossy().to_string();
+            out.push(CloudStorageItem {
+                id: format!("auto:nc:{full}"),
+                name,
+                path: full,
+                provider: CloudProvider::Nextcloud,
+                badge: "NC".to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        } else if lower.contains("icloud") {
+            let full = path.to_string_lossy().to_string();
+            out.push(CloudStorageItem {
+                id: format!("auto:ic:{full}"),
+                name: "iCloud Drive".to_string(),
+                path: full,
+                provider: CloudProvider::ICloud,
+                badge: "IC".to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        } else {
+            // Any other macOS FileProvider domain (Proton Drive, pCloud, MEGA, Synology Drive, etc.)
+            let full = path.to_string_lossy().to_string();
+            let badge = derive_short_badge(&name);
+            out.push(CloudStorageItem {
+                id: format!("auto:fp:{full}"),
+                name,
+                path: full,
+                provider: CloudProvider::Custom,
+                badge,
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        }
+    }
+
+    out
+}
+
+fn derive_short_badge(name: &str) -> String {
+    let letters: String = name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(2)
+        .collect();
+    if letters.is_empty() {
+        "CL".to_string()
+    } else {
+        letters.to_ascii_uppercase()
+    }
+}
+
+/// Full dynamic cloud/online storage discovery combining:
+/// 1. All macOS `~/Library/CloudStorage/*` FileProvider domains (SharePoint, OneDrive, Google Drive, Dropbox, Box, Nextcloud, Proton, etc.)
+/// 2. macOS iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs`)
+/// 3. Legacy desktop sync folders (`~/Google Drive`, `~/Dropbox`, `~/OneDrive*`, `~/Box`, `~/Nextcloud`, `~/pCloud Drive`, `~/MEGA`)
+/// 4. User-defined `custom_cloud_storages` (any custom folder, Google Drive Shared Drive, rclone mount, NAS/WebDAV/SMB mount!)
+pub fn detect_cloud_storages(
+    home: &Path,
+    custom_storages: &[CustomCloudStorage],
+    hidden_paths: &[String],
+) -> Vec<CloudStorageItem> {
+    let hidden: HashSet<String> = hidden_paths
+        .iter()
+        .map(|p| lexical_clean(Path::new(p)).to_string_lossy().to_string())
+        .collect();
+
+    let mut seen_canon: HashSet<String> = HashSet::new();
+    let mut items: Vec<CloudStorageItem> = Vec::new();
+
+    let mut push_unique = |item: CloudStorageItem| {
+        let clean_key = lexical_clean(Path::new(&item.path))
+            .to_string_lossy()
+            .to_string();
+        if !item.is_custom && hidden.contains(&clean_key) {
+            return;
+        }
+        let canon = fs::canonicalize(&item.path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| clean_key);
+        if seen_canon.insert(canon) {
+            items.push(item);
+        }
+    };
+
+    // 1. User-defined custom storages take precedence (so users can customize names/badges for any folder!)
+    for c in custom_storages {
+        if !c.enabled || c.path.trim().is_empty() {
+            continue;
+        }
+        let expanded = normalize_input_path(&c.path, home);
+        let full = expanded.to_string_lossy().to_string();
+        let badge = if c.badge.trim().is_empty() {
+            c.provider.default_badge().to_string()
+        } else {
+            c.badge.trim().chars().take(4).collect::<String>().to_ascii_uppercase()
+        };
+        let label = if c.name.trim().is_empty() {
+            display_name(&full)
+        } else {
+            c.name.trim().to_string()
+        };
+        push_unique(CloudStorageItem {
+            id: c.id.clone(),
+            name: label,
+            path: full,
+            provider: c.provider,
+            badge,
+            is_custom: true,
+            is_shared: c.provider == CloudProvider::SharePoint,
+            exists: expanded.is_dir(),
+        });
+    }
+
+    // 2. macOS ~/Library/CloudStorage/* (FileProvider domains)
+    let cloud_dir = home.join("Library").join("CloudStorage");
+    for item in detect_cloud_in_cloud_storage_dir(&cloud_dir) {
+        push_unique(item);
+    }
+
+    // 3. macOS iCloud Drive
+    let icloud_docs = home
+        .join("Library")
+        .join("Mobile Documents")
+        .join("com~apple~CloudDocs");
+    if icloud_docs.is_dir() {
+        let full = icloud_docs.to_string_lossy().to_string();
+        push_unique(CloudStorageItem {
+            id: format!("auto:ic:{full}"),
+            name: "iCloud Drive".to_string(),
+            path: full,
+            provider: CloudProvider::ICloud,
+            badge: "IC".to_string(),
+            is_custom: false,
+            is_shared: false,
+            exists: true,
+        });
+    }
+
+    // 4. Legacy home-directory sync folders
+    let legacy_checks: &[(&str, CloudProvider, &str)] = &[
+        ("Google Drive", CloudProvider::GoogleDrive, "GD"),
+        ("Dropbox", CloudProvider::Dropbox, "DB"),
+        ("Box", CloudProvider::Box, "BX"),
+        ("Nextcloud", CloudProvider::Nextcloud, "NC"),
+        ("pCloud Drive", CloudProvider::Custom, "PC"),
+        ("MEGA", CloudProvider::Custom, "MG"),
+    ];
+    for (folder, provider, badge) in legacy_checks {
+        let p = home.join(folder);
+        if p.is_dir() {
+            let full = p.to_string_lossy().to_string();
+            push_unique(CloudStorageItem {
+                id: format!("auto:leg:{full}"),
+                name: (*folder).to_string(),
+                path: full,
+                provider: *provider,
+                badge: (*badge).to_string(),
+                is_custom: false,
+                is_shared: false,
+                exists: true,
+            });
+        }
+    }
+
+    // Legacy ~/OneDrive* folders
+    if let Ok(entries) = fs::read_dir(home) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("OneDrive") && entry.path().is_dir() {
+                let full = entry.path().to_string_lossy().to_string();
+                let display = name
+                    .strip_prefix("OneDrive - ")
+                    .or_else(|| name.strip_prefix("OneDrive-"))
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("OneDrive")
+                    .to_string();
+                push_unique(CloudStorageItem {
+                    id: format!("auto:od-leg:{full}"),
+                    name: display,
+                    path: full,
+                    provider: CloudProvider::OneDrive,
+                    badge: "OD".to_string(),
+                    is_custom: false,
+                    is_shared: false,
+                    exists: true,
+                });
+            }
+        }
+    }
+
+    items.sort_by(|a, b| {
+        // Custom user storages first, then shared libraries, then alphabetical
+        b.is_custom
+            .cmp(&a.is_custom)
+            .then_with(|| b.is_shared.cmp(&a.is_shared))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    items
 }
 
 pub fn display_name(path: &str) -> String {

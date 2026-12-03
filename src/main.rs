@@ -7,7 +7,7 @@ use macfiles::bridge::{
 };
 use macfiles::macos::{autostart, single_instance};
 use macfiles::model::AppConfig;
-use macfiles::paths::detect_onedrive_libraries;
+use macfiles::paths::detect_cloud_storages;
 use macfiles::storage::JsonStore;
 use std::path::PathBuf;
 
@@ -92,7 +92,11 @@ fn load_config() -> AppConfig {
 fn run_probe() {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
     let cfg = load_config();
-    let libs = detect_onedrive_libraries(&home);
+    let storages = detect_cloud_storages(
+        &home,
+        &cfg.custom_cloud_storages,
+        &cfg.hidden_cloud_paths,
+    );
     println!("MacFiles v{} Probe", env!("CARGO_PKG_VERSION"));
     println!("  Home:           {}", home.display());
     println!("  Projects root:  {}", cfg.projects_root);
@@ -117,9 +121,13 @@ fn run_probe() {
     for d in &cfg.inbound_folders {
         println!("    - {d}");
     }
-    println!("  OneDrive/SharePoint libraries detected: {}", libs.len());
-    for lib in libs {
-        println!("    - [{:?}] {} -> {}", lib.kind, lib.name, lib.path);
+    println!("  Online / Cloud storages detected: {}", storages.len());
+    for st in storages {
+        let kind_lbl = if st.is_custom { "custom" } else { "auto" };
+        println!(
+            "    - [{} · {}] {} -> {}",
+            st.badge, kind_lbl, st.name, st.path
+        );
     }
     println!("  Server targets:      {}", cfg.server_targets.len());
     println!("  Auto-route rules:    {}", cfg.auto_route_rules.len());

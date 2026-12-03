@@ -14,12 +14,16 @@ use crate::fs_service::{
 use crate::macos::{autostart, cloud_sync, launcher};
 use crate::model::{
     AiTool, AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, BatchRouteResult,
-    CloudSyncState, ConflictPolicy, DiffSyncResult, DirCompareResult, FileEntry, FilePreview,
-    InboxItem, OneDriveLibrary, PackageMode, PaneTransferResult, QuickPlace, RouteAction,
-    RouteResult, ServerTarget, StageResult, SurfaceStyle, TerminalApp, TransferDirection,
-    TransferMode, TransferRecord, TransferStatus,
+    CloudProvider, CloudStorageItem, CloudSyncState, ConflictPolicy, CustomCloudStorage,
+    DiffSyncResult, DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary,
+    PackageMode, PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget,
+    StageResult, SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord,
+    TransferStatus,
 };
-use crate::paths::{detect_onedrive_libraries, display_name, is_subpath, normalize_input_path};
+use crate::paths::{
+    detect_cloud_storages, detect_onedrive_libraries, display_name, is_subpath,
+    normalize_input_path,
+};
 use crate::storage::JsonStore;
 use crate::watcher::{BridgeWatcher, WatchSignal};
 use serde::{Deserialize, Serialize};
@@ -34,6 +38,7 @@ pub struct UiSnapshot {
     pub config: AppConfig,
     pub quick_places: Vec<QuickPlace>,
     pub libraries: Vec<OneDriveLibrary>,
+    pub cloud_storages: Vec<CloudStorageItem>,
     pub projects: Vec<String>,
     pub inbox: Vec<InboxItem>,
     pub history: Vec<TransferRecord>,
@@ -167,6 +172,15 @@ pub enum UiCommand {
         action: RouteAction,
         launch_ai_tool: String,
     },
+    AddCustomCloudStorage {
+        name: String,
+        path: String,
+        provider: CloudProvider,
+        badge: Option<String>,
+    },
+    RemoveCustomCloudStorage {
+        id: String,
+    },
     StageToSharepoint {
         req_id: String,
         paths: Vec<String>,
@@ -222,6 +236,8 @@ pub struct SettingsPatch {
     pub claude_command: Option<String>,
     pub ai_tools: Option<Vec<AiTool>>,
     pub default_ai_tool_id: Option<String>,
+    pub custom_cloud_storages: Option<Vec<CustomCloudStorage>>,
+    pub hidden_cloud_paths: Option<Vec<String>>,
     pub watch_extensions: Option<Vec<String>>,
     pub watch_recursive: Option<bool>,
     pub stability_ms: Option<u64>,
@@ -361,6 +377,11 @@ impl AppController {
         let guard = self.state.lock().expect("controller lock poisoned");
         let quick_places = build_quick_places(&guard.home);
         let libraries = detect_onedrive_libraries(&guard.home);
+        let cloud_storages = detect_cloud_storages(
+            &guard.home,
+            &guard.config.custom_cloud_storages,
+            &guard.config.hidden_cloud_paths,
+        );
         let projects = list_subdir_names(Path::new(&guard.config.projects_root));
         let inbox = guard.ledger.list_items(&guard.config.auto_route_rules);
         let pending_count = inbox.len();
@@ -400,6 +421,7 @@ impl AppController {
             config: guard.config.clone(),
             quick_places,
             libraries,
+            cloud_storages,
             projects,
             inbox,
             history: guard.history.records.clone(),
@@ -937,16 +959,32 @@ impl AppController {
         compare_dirs(Path::new(left_dir), Path::new(right_dir), show_hidden)
     }
 
-    /// Determines whether `dest_dir` sits inside OneDrive / SharePoint CloudStorage or Outbound.
+    /// Determines whether `dest_dir` sits inside ANY cloud storage provider
+    /// (`~/Library/CloudStorage/*`, iCloud Drive, configured Outbound, or user-defined custom storages).
     fn is_cloud_destination(dest_dir: &Path, config: &AppConfig, home: &Path) -> bool {
         let cloud_root = home.join("Library").join("CloudStorage");
         if is_subpath(dest_dir, &cloud_root) {
+            return true;
+        }
+        let icloud_root = home
+            .join("Library")
+            .join("Mobile Documents")
+            .join("com~apple~CloudDocs");
+        if is_subpath(dest_dir, &icloud_root) {
             return true;
         }
         if !config.outbound_folder.trim().is_empty()
             && is_subpath(dest_dir, Path::new(&config.outbound_folder))
         {
             return true;
+        }
+        for custom in &config.custom_cloud_storages {
+            if custom.enabled && !custom.path.trim().is_empty() {
+                let p = normalize_input_path(&custom.path, home);
+                if is_subpath(dest_dir, &p) {
+                    return true;
+                }
+            }
         }
         false
     }
@@ -1473,6 +1511,73 @@ impl AppController {
         (presets, status)
     }
 
+    pub fn add_custom_cloud_storage(
+        &self,
+        name: String,
+        path: String,
+        provider: CloudProvider,
+        badge: Option<String>,
+    ) {
+        let raw_path = path.trim();
+        if raw_path.is_empty() {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: "Choose a folder path for the online storage first".to_string(),
+            }));
+            return;
+        }
+        let label = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let normalized = normalize_input_path(raw_path, &guard.home);
+            let full = normalized.to_string_lossy().to_string();
+            let clean_name = if name.trim().is_empty() {
+                display_name(&full)
+            } else {
+                name.trim().to_string()
+            };
+            let clean_badge = badge
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(4)
+                .collect::<String>()
+                .to_ascii_uppercase();
+            guard.config.custom_cloud_storages.push(CustomCloudStorage {
+                id: format!("cloud-{}", now_ms()),
+                name: clean_name.clone(),
+                path: full,
+                provider,
+                badge: clean_badge,
+                enabled: true,
+            });
+            let _ = guard.config_store.save(&guard.config);
+            clean_name
+        };
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Added online storage '{label}'"),
+        }));
+    }
+
+    pub fn remove_custom_cloud_storage(&self, id: &str) {
+        let removed = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let before = guard.config.custom_cloud_storages.len();
+            guard.config.custom_cloud_storages.retain(|c| c.id != id);
+            let changed = guard.config.custom_cloud_storages.len() != before;
+            if changed {
+                let _ = guard.config_store.save(&guard.config);
+            }
+            changed
+        };
+        if removed {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: "Removed custom online storage".to_string(),
+            }));
+        }
+    }
+
     pub fn stage_files(
         &self,
         paths: &[String],
@@ -1558,6 +1663,12 @@ impl AppController {
             }
             if let Some(v) = patch.default_ai_tool_id {
                 guard.config.default_ai_tool_id = v;
+            }
+            if let Some(v) = patch.custom_cloud_storages {
+                guard.config.custom_cloud_storages = v;
+            }
+            if let Some(v) = patch.hidden_cloud_paths {
+                guard.config.hidden_cloud_paths = v;
             }
             if !guard
                 .config

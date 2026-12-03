@@ -542,6 +542,13 @@ fn handle_command(
             action,
             launch_ai_tool,
         ),
+        UiCommand::AddCustomCloudStorage {
+            name,
+            path,
+            provider,
+            badge,
+        } => ctrl.add_custom_cloud_storage(name, path, provider, badge),
+        UiCommand::RemoveCustomCloudStorage { id } => ctrl.remove_custom_cloud_storage(&id),
         UiCommand::StageToSharepoint {
             req_id,
             paths,
@@ -621,7 +628,7 @@ fn build_menu_bar_tray(proxy: &EventLoopProxy<UserEvent>) -> TrayHandles {
     let item_open = MenuItem::with_id("open_window", "Open MacFiles", true, None);
     let item_scan = MenuItem::with_id("scan_inbox", "Scan Inbox & Receipts Now", true, None);
     let item_sync = MenuItem::with_id("sync_all", "Run All Auto-Sync Pipelines", true, None);
-    let item_out = MenuItem::with_id("open_outbound", "Reveal SharePoint Outbound", true, None);
+    let item_out = MenuItem::with_id("open_outbound", "Reveal Cloud Outbound Folder", true, None);
     let item_keep = CheckMenuItem::with_id("keep_menubar", "Keep in Menu Bar", true, true, None);
     let item_login = CheckMenuItem::with_id("launch_login", "Launch at Login", true, false, None);
     let item_quit = MenuItem::with_id("quit", "Quit MacFiles", true, None);
@@ -641,7 +648,7 @@ fn build_menu_bar_tray(proxy: &EventLoopProxy<UserEvent>) -> TrayHandles {
     let tray_icon = tray::render_macfiles_tray_icon().ok().and_then(|icon| {
         TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip("MacFiles — SharePoint/OneDrive Bridge")
+            .with_tooltip("MacFiles — Online Storage & Airtight Bridge")
             .with_icon(icon)
             .with_icon_as_template(true)
             .build()
@@ -667,7 +674,7 @@ fn build_menu_bar_tray(proxy: &EventLoopProxy<UserEvent>) -> TrayHandles {
 fn sync_tray(handles: &TrayHandles, snap: &UiSnapshot) {
     let status = if snap.syncing_count > 0 {
         format!(
-            "MacFiles · Uploading {} transfer{} to OneDrive…",
+            "MacFiles · Syncing {} transfer{} to cloud…",
             snap.syncing_count,
             if snap.syncing_count == 1 { "" } else { "s" }
         )

@@ -288,6 +288,8 @@ pub struct AppConfig {
     pub ai_tools: Vec<AiTool>,
     pub default_ai_tool_id: String,
     pub recent_projects: Vec<String>,
+    pub custom_cloud_storages: Vec<CustomCloudStorage>,
+    pub hidden_cloud_paths: Vec<String>,
     pub watch_extensions: Vec<String>,
     pub watch_recursive: bool,
     pub stability_ms: u64,
@@ -324,6 +326,8 @@ impl AppConfig {
             ai_tools: Vec::new(),
             default_ai_tool_id: String::new(),
             recent_projects: Vec::new(),
+            custom_cloud_storages: Vec::new(),
+            hidden_cloud_paths: Vec::new(),
             watch_extensions: DEFAULT_WATCH_EXTENSIONS
                 .iter()
                 .map(|s| (*s).to_string())
@@ -436,6 +440,90 @@ pub struct OneDriveLibrary {
     pub name: String,
     pub path: String,
     pub kind: OneDriveKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudProvider {
+    #[serde(rename = "sharepoint", alias = "share_point")]
+    SharePoint,
+    #[serde(rename = "onedrive", alias = "one_drive")]
+    OneDrive,
+    #[serde(rename = "google_drive", alias = "googledrive")]
+    GoogleDrive,
+    #[serde(rename = "icloud")]
+    ICloud,
+    Dropbox,
+    Box,
+    Nextcloud,
+    #[default]
+    Custom,
+}
+
+impl CloudProvider {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SharePoint => "SharePoint",
+            Self::OneDrive => "OneDrive",
+            Self::GoogleDrive => "Google Drive",
+            Self::ICloud => "iCloud Drive",
+            Self::Dropbox => "Dropbox",
+            Self::Box => "Box",
+            Self::Nextcloud => "Nextcloud",
+            Self::Custom => "Online Storage",
+        }
+    }
+
+    pub fn default_badge(self) -> &'static str {
+        match self {
+            Self::SharePoint => "SP",
+            Self::OneDrive => "OD",
+            Self::GoogleDrive => "GD",
+            Self::ICloud => "IC",
+            Self::Dropbox => "DB",
+            Self::Box => "BX",
+            Self::Nextcloud => "NC",
+            Self::Custom => "CL",
+        }
+    }
+}
+
+/// User-defined online/cloud storage endpoint (Google Drive, NAS, WebDAV, rclone, Box, custom SharePoint, etc.).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomCloudStorage {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub provider: CloudProvider,
+    pub badge: String,
+    pub enabled: bool,
+}
+
+impl Default for CustomCloudStorage {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: "Custom Storage".to_string(),
+            path: String::new(),
+            provider: CloudProvider::Custom,
+            badge: String::new(),
+            enabled: true,
+        }
+    }
+}
+
+/// Unified cloud / online storage entry returned to the UI (combining auto-detected & user-defined storages).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CloudStorageItem {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub provider: CloudProvider,
+    pub badge: String,
+    pub is_custom: bool,
+    pub is_shared: bool,
+    pub exists: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

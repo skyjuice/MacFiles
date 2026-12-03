@@ -22,14 +22,15 @@ use macfiles::macos::launcher::{
     shell_command_for,
 };
 use macfiles::model::{
-    AiTool, AiToolKind, AppConfig, AutoRouteRule, AutoSyncPipeline, CloudSyncState, ConflictPolicy,
-    DeployReceipt, DiffState, MacFilesManifest, OneDriveKind, PackageMode, RouteAction,
-    ServerTarget, TerminalApp, TransferDirection, TransferMethod, TransferMode, TransferRecord,
-    TransferStatus,
+    AiTool, AiToolKind, AppConfig, AutoRouteRule, AutoSyncPipeline, CloudProvider, CloudSyncState,
+    ConflictPolicy, CustomCloudStorage, DeployReceipt, DiffState, MacFilesManifest, OneDriveKind,
+    PackageMode, RouteAction, ServerTarget, TerminalApp, TransferDirection, TransferMethod,
+    TransferMode, TransferRecord, TransferStatus,
 };
 use macfiles::paths::{
-    detect_onedrive_in_cloud_storage, glob_match_any, is_subpath, normalize_input_path,
-    quote_for_shell, sanitize_sharepoint_name, validate_sharepoint_name,
+    detect_cloud_in_cloud_storage_dir, detect_cloud_storages, detect_onedrive_in_cloud_storage,
+    glob_match_any, is_subpath, normalize_input_path, quote_for_shell, sanitize_sharepoint_name,
+    validate_sharepoint_name,
 };
 use macfiles::storage::JsonStore;
 use std::fs;
@@ -754,6 +755,127 @@ fn configurable_ai_tools_and_batch_inbox_routing() {
     );
     assert_eq!(rec.title, "Copied 2 files → Analytics");
     assert_eq!(rec.files.len(), 2);
+}
+
+#[test]
+fn dynamic_cloud_storage_detection_custom_overrides_and_hiding() {
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path();
+    let cs = home.join("Library").join("CloudStorage");
+
+    // Auto-detected providers inside ~/Library/CloudStorage
+    let sp_site = cs.join("OneDrive-SharedLibraries-Acme").join("Ops - Releases");
+    let od_personal = cs.join("OneDrive-Personal");
+    let gdrive_root = cs.join("GoogleDrive-kimi@acme.com");
+    let gdrive_my = gdrive_root.join("My Drive");
+    let gdrive_shared = gdrive_root.join("Shared drives");
+    let dropbox = cs.join("Dropbox");
+    let box_dir = cs.join("Box-Box");
+    let nextcloud = cs.join("Nextcloud-Work");
+    let proton = cs.join("ProtonDrive-kimi");
+    let icloud = home
+        .join("Library")
+        .join("Mobile Documents")
+        .join("com~apple~CloudDocs");
+    let nas_mount = home.join("Mounts").join("SynologyNAS");
+
+    for d in [
+        &sp_site,
+        &od_personal,
+        &gdrive_my,
+        &gdrive_shared,
+        &dropbox,
+        &box_dir,
+        &nextcloud,
+        &proton,
+        &icloud,
+        &nas_mount,
+    ] {
+        fs::create_dir_all(d).unwrap();
+    }
+
+    // 1. Direct CloudStorage scan detects all providers including Google Drive My Drive & Shared drives
+    let detected = detect_cloud_in_cloud_storage_dir(&cs);
+    assert!(detected
+        .iter()
+        .any(|c| c.provider == CloudProvider::SharePoint && c.is_shared && c.name == "Ops - Releases"));
+    assert!(detected
+        .iter()
+        .any(|c| c.provider == CloudProvider::OneDrive && c.badge == "OD"));
+    assert!(detected
+        .iter()
+        .any(|c| c.provider == CloudProvider::GoogleDrive && c.path == gdrive_my.to_string_lossy()));
+    assert!(detected.iter().any(|c| c.provider == CloudProvider::GoogleDrive
+        && c.is_shared
+        && c.path == gdrive_shared.to_string_lossy()));
+    assert!(detected.iter().any(|c| c.provider == CloudProvider::Dropbox));
+    assert!(detected.iter().any(|c| c.provider == CloudProvider::Box));
+    assert!(detected.iter().any(|c| c.provider == CloudProvider::Nextcloud));
+    assert!(detected
+        .iter()
+        .any(|c| c.provider == CloudProvider::Custom && c.name.contains("ProtonDrive")));
+
+    // 2. Full detection merges iCloud Drive + user custom storages (custom takes precedence on same path)
+    //    and filters hidden auto-detected paths while keeping custom storages visible.
+    let custom = vec![
+        CustomCloudStorage {
+            id: "c-gdrive".into(),
+            name: "My Work GDrive".into(),
+            path: gdrive_my.to_string_lossy().to_string(),
+            provider: CloudProvider::GoogleDrive,
+            badge: "WORK".into(),
+            enabled: true,
+        },
+        CustomCloudStorage {
+            id: "c-nas".into(),
+            name: "Office Synology".into(),
+            path: nas_mount.to_string_lossy().to_string(),
+            provider: CloudProvider::Custom,
+            badge: "NAS".into(),
+            enabled: true,
+        },
+        CustomCloudStorage {
+            id: "c-disabled".into(),
+            name: "Disabled Drive".into(),
+            path: home.join("Disabled").to_string_lossy().to_string(),
+            provider: CloudProvider::Custom,
+            badge: "OFF".into(),
+            enabled: false,
+        },
+    ];
+    let hidden = vec![dropbox.to_string_lossy().to_string()];
+
+    let all = detect_cloud_storages(home, &custom, &hidden);
+    // Custom entries appear first
+    assert!(all[0].is_custom);
+    assert!(all.iter().any(|c| c.name == "My Work GDrive" && c.badge == "WORK" && c.is_custom));
+    assert!(all.iter().any(|c| c.name == "Office Synology" && c.badge == "NAS" && c.is_custom));
+    // Custom entry deduplicated the auto-detected gdrive_my path
+    let gdrive_my_count = all
+        .iter()
+        .filter(|c| c.path == gdrive_my.to_string_lossy())
+        .count();
+    assert_eq!(gdrive_my_count, 1);
+    // Hidden Dropbox was excluded; disabled custom storage was excluded; iCloud was included
+    assert!(!all.iter().any(|c| c.provider == CloudProvider::Dropbox));
+    assert!(!all.iter().any(|c| c.name == "Disabled Drive"));
+    assert!(all.iter().any(|c| c.provider == CloudProvider::ICloud));
+
+    // 3. Serde roundtrip for CloudProvider uses clean canonical names and supports aliases
+    assert_eq!(
+        serde_json::to_string(&CloudProvider::SharePoint).unwrap(),
+        "\"sharepoint\""
+    );
+    assert_eq!(
+        serde_json::to_string(&CloudProvider::GoogleDrive).unwrap(),
+        "\"google_drive\""
+    );
+    let alias_sp: CloudProvider = serde_json::from_str("\"share_point\"").unwrap();
+    assert_eq!(alias_sp, CloudProvider::SharePoint);
+
+    // 4. Google Drive partial download suffixes are ignored by watcher filter
+    assert!(!should_watch_file("export.csv.gdownload", &["csv".into()]));
+    assert!(!should_watch_file("bundle.zip.drivedownload", &["zip".into()]));
 }
 
 
