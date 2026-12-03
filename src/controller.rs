@@ -8,17 +8,18 @@ use crate::bridge::{
     scan_deploy_receipts, scan_inbound_folders, stage_to_sharepoint, InboxLedger, TransferHistory,
 };
 use crate::fs_service::{
-    compare_dirs, compute_sha256, list_dir, list_subdir_names, move_to_trash, preview_file,
-    rename_entry, sync_diff_direction, transfer_entries,
+    archive_project_dir, compare_dirs, compute_sha256, list_active_projects,
+    list_archived_projects, list_dir, move_to_trash, preview_file, rename_entry,
+    sync_diff_direction, transfer_entries, unarchive_project_dir, ARCHIVE_DIR_NAME,
 };
 use crate::macos::{autostart, cloud_sync, launcher};
 use crate::model::{
     AiTool, AppConfig, AppearanceMode, AutoRouteRule, AutoSyncPipeline, BatchRouteResult,
     CloudProvider, CloudStorageItem, CloudSyncState, ConflictPolicy, CustomCloudStorage,
-    DiffSyncResult, DirCompareResult, FileEntry, FilePreview, InboxItem, OneDriveLibrary,
-    PackageMode, PaneTransferResult, QuickPlace, RouteAction, RouteResult, ServerTarget,
-    StageResult, SurfaceStyle, TerminalApp, TransferDirection, TransferMode, TransferRecord,
-    TransferStatus,
+    CustomProject, DiffSyncResult, DirCompareResult, FavoritePlace, FileEntry, FilePreview,
+    InboxItem, OneDriveLibrary, PackageMode, PaneTransferResult, ProjectCategory, ProjectItem,
+    QuickPlace, RouteAction, RouteResult, ServerTarget, StageResult, SurfaceStyle, TerminalApp,
+    TransferDirection, TransferMode, TransferRecord, TransferStatus,
 };
 use crate::paths::{
     detect_cloud_storages, detect_onedrive_libraries, display_name, is_subpath,
@@ -37,9 +38,13 @@ pub struct UiSnapshot {
     pub home: String,
     pub config: AppConfig,
     pub quick_places: Vec<QuickPlace>,
+    pub favorites: Vec<FavoritePlace>,
     pub libraries: Vec<OneDriveLibrary>,
     pub cloud_storages: Vec<CloudStorageItem>,
     pub projects: Vec<String>,
+    pub archived_projects: Vec<String>,
+    pub project_categories: Vec<ProjectCategory>,
+    pub project_items: Vec<ProjectItem>,
     pub inbox: Vec<InboxItem>,
     pub history: Vec<TransferRecord>,
     pub ai_tools_installed: HashMap<String, bool>,
@@ -48,6 +53,7 @@ pub struct UiSnapshot {
     pub syncing_count: usize,
     pub active_rules_count: usize,
     pub active_pipelines_count: usize,
+    pub system_dark: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -178,8 +184,111 @@ pub enum UiCommand {
         provider: CloudProvider,
         badge: Option<String>,
     },
+    UpdateCustomCloudStorage {
+        id: String,
+        name: String,
+        path: String,
+        provider: CloudProvider,
+        badge: Option<String>,
+    },
     RemoveCustomCloudStorage {
         id: String,
+    },
+    HideCloudStorage {
+        path: String,
+    },
+    UnhideAllCloudStorages,
+    SetOutboundFolder {
+        path: String,
+    },
+    ClearOutboundFolder,
+    ToggleInboundFolder {
+        path: String,
+        watch: bool,
+    },
+    SetEndpointLabel {
+        path: String,
+        label: String,
+    },
+    AddProjectCategory {
+        name: String,
+        color: Option<String>,
+    },
+    UpdateProjectCategory {
+        id: String,
+        name: String,
+        color: Option<String>,
+    },
+    RemoveProjectCategory {
+        id: String,
+    },
+    MoveProjectCategory {
+        id: String,
+        delta: i32,
+    },
+    AddCustomProject {
+        name: String,
+        path: String,
+        category_id: Option<String>,
+        default_subfolder: Option<String>,
+    },
+    UpdateCustomProject {
+        id: String,
+        name: String,
+        path: String,
+        category_id: Option<String>,
+        default_subfolder: Option<String>,
+    },
+    RemoveCustomProject {
+        id: String,
+    },
+    ToggleCustomProjectArchive {
+        id: String,
+        archived: bool,
+    },
+    CreateRootProject {
+        name: String,
+        category_id: Option<String>,
+    },
+    SetProjectCategory {
+        project_id: String,
+        is_custom: bool,
+        project_name: String,
+        category_id: String,
+    },
+    AddFavorite {
+        name: Option<String>,
+        path: String,
+    },
+    RenameFavorite {
+        id: String,
+        name: String,
+    },
+    RemoveFavorite {
+        id: String,
+    },
+    MoveFavorite {
+        id: String,
+        delta: i32,
+    },
+    ResetFavorites,
+    MovePinned {
+        path: String,
+        delta: i32,
+    },
+    ArchiveProject {
+        name: String,
+    },
+    UnarchiveProject {
+        name: String,
+    },
+    RenameProject {
+        name: String,
+        new_name: String,
+    },
+    TrashProject {
+        name: String,
+        archived: bool,
     },
     StageToSharepoint {
         req_id: String,
@@ -238,6 +347,10 @@ pub struct SettingsPatch {
     pub default_ai_tool_id: Option<String>,
     pub custom_cloud_storages: Option<Vec<CustomCloudStorage>>,
     pub hidden_cloud_paths: Option<Vec<String>>,
+    pub project_categories: Option<Vec<ProjectCategory>>,
+    pub custom_projects: Option<Vec<CustomProject>>,
+    pub project_category_map: Option<HashMap<String, String>>,
+    pub endpoint_labels: Option<HashMap<String, String>>,
     pub watch_extensions: Option<Vec<String>>,
     pub watch_recursive: Option<bool>,
     pub stability_ms: Option<u64>,
@@ -284,6 +397,11 @@ impl AppController {
             AppConfig::default_for_home(&home)
         };
         config.launch_at_login = autostart::is_enabled();
+        if !config.favorites_initialized {
+            config.favorites = default_favorites(&home);
+            config.favorites_initialized = true;
+            let _ = config_store.save(&config);
+        }
         if config.server_targets.is_empty() {
             config.server_targets.push(ServerTarget::default());
         }
@@ -375,14 +493,119 @@ impl AppController {
 
     pub fn snapshot(&self) -> UiSnapshot {
         let guard = self.state.lock().expect("controller lock poisoned");
-        let quick_places = build_quick_places(&guard.home);
+        let favorites = guard.config.favorites.clone();
+        let quick_places = favorites
+            .iter()
+            .map(|f| QuickPlace {
+                name: f.name.clone(),
+                path: f.path.clone(),
+            })
+            .collect();
         let libraries = detect_onedrive_libraries(&guard.home);
         let cloud_storages = detect_cloud_storages(
             &guard.home,
             &guard.config.custom_cloud_storages,
             &guard.config.hidden_cloud_paths,
         );
-        let projects = list_subdir_names(Path::new(&guard.config.projects_root));
+        let projects_root_path = Path::new(&guard.config.projects_root);
+        let root_active = list_active_projects(projects_root_path);
+        let root_archived = list_archived_projects(projects_root_path);
+
+        // Build unified project_items (linked custom_projects first, then projects_root folders, deduplicated by path)
+        let mut project_items: Vec<ProjectItem> = Vec::new();
+        let mut seen_proj_paths = std::collections::HashSet::<String>::new();
+        let mut active_names: Vec<String> = Vec::new();
+        let mut archived_names: Vec<String> = Vec::new();
+
+        for cp in &guard.config.custom_projects {
+            if cp.path.trim().is_empty() {
+                continue;
+            }
+            let norm = normalize_input_path(&cp.path, &guard.home);
+            let path_s = norm.to_string_lossy().to_string();
+            let key = path_s.trim_end_matches('/').to_ascii_lowercase();
+            seen_proj_paths.insert(key);
+            let name = if cp.name.trim().is_empty() {
+                display_name(&path_s)
+            } else {
+                cp.name.trim().to_string()
+            };
+            if cp.archived {
+                archived_names.push(name.clone());
+            } else if !active_names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                active_names.push(name.clone());
+            }
+            project_items.push(ProjectItem {
+                id: cp.id.clone(),
+                name,
+                path: path_s,
+                category_id: cp.category_id.clone(),
+                default_subfolder: cp.default_subfolder.clone(),
+                is_custom: true,
+                archived: cp.archived,
+                exists: norm.is_dir(),
+            });
+        }
+
+        for name in &root_active {
+            let full = projects_root_path.join(name);
+            let path_s = full.to_string_lossy().to_string();
+            let key = path_s.trim_end_matches('/').to_ascii_lowercase();
+            if seen_proj_paths.contains(&key) {
+                continue;
+            }
+            seen_proj_paths.insert(key);
+            if !active_names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+                active_names.push(name.clone());
+            }
+            let cat_id = guard
+                .config
+                .project_category_map
+                .get(name)
+                .cloned()
+                .unwrap_or_default();
+            project_items.push(ProjectItem {
+                id: format!("root:{name}"),
+                name: name.clone(),
+                path: path_s,
+                category_id: cat_id,
+                default_subfolder: "data".to_string(),
+                is_custom: false,
+                archived: false,
+                exists: true,
+            });
+        }
+
+        for name in &root_archived {
+            let full = projects_root_path.join(ARCHIVE_DIR_NAME).join(name);
+            let path_s = full.to_string_lossy().to_string();
+            let key = path_s.trim_end_matches('/').to_ascii_lowercase();
+            if seen_proj_paths.contains(&key) {
+                continue;
+            }
+            seen_proj_paths.insert(key);
+            archived_names.push(name.clone());
+            let cat_id = guard
+                .config
+                .project_category_map
+                .get(name)
+                .cloned()
+                .unwrap_or_default();
+            project_items.push(ProjectItem {
+                id: format!("archived:{name}"),
+                name: name.clone(),
+                path: path_s,
+                category_id: cat_id,
+                default_subfolder: "data".to_string(),
+                is_custom: false,
+                archived: true,
+                exists: true,
+            });
+        }
+
+        let projects = active_names;
+        let archived_projects = archived_names;
+        let project_categories = guard.config.project_categories.clone();
         let inbox = guard.ledger.list_items(&guard.config.auto_route_rules);
         let pending_count = inbox.len();
         let deployed_count = guard
@@ -420,9 +643,13 @@ impl AppController {
             home: guard.home.to_string_lossy().to_string(),
             config: guard.config.clone(),
             quick_places,
+            favorites,
             libraries,
             cloud_storages,
             projects,
+            archived_projects,
+            project_categories,
+            project_items,
             inbox,
             history: guard.history.records.clone(),
             ai_tools_installed,
@@ -431,6 +658,7 @@ impl AppController {
             syncing_count,
             active_rules_count,
             active_pipelines_count,
+            system_dark: crate::macos::window::is_macos_dark_mode(),
         }
     }
 
@@ -542,8 +770,8 @@ impl AppController {
                 let ai_tool = rule
                     .effective_ai_tool()
                     .and_then(|sel| config.find_ai_tool(sel).cloned());
-                let proj_dir = PathBuf::from(&config.projects_root)
-                    .join(&rule.target_project)
+                let proj_dir = config
+                    .resolve_project_dir(&rule.target_project)
                     .to_string_lossy()
                     .to_string();
                 (r, config.terminal, ai_tool, proj_dir, config.notifications_enabled)
@@ -1192,6 +1420,306 @@ impl AppController {
         }));
     }
 
+    pub fn move_pinned(&self, path: &str, delta: i32) {
+        let moved = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let len = guard.config.pinned.len();
+            if let Some(idx) = guard.config.pinned.iter().position(|p| p == path) {
+                let target = (idx as isize + delta as isize).clamp(0, len.saturating_sub(1) as isize) as usize;
+                if target != idx {
+                    guard.config.pinned.swap(idx, target);
+                    let _ = guard.config_store.save(&guard.config);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if moved {
+            self.emit(None);
+        }
+    }
+
+    pub fn add_favorite(&self, name: Option<String>, path: String) {
+        let raw = path.trim();
+        if raw.is_empty() {
+            return;
+        }
+        let result = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let normalized = normalize_input_path(raw, &guard.home);
+            let full = normalized.to_string_lossy().to_string();
+            let norm_key = full.trim_end_matches('/').to_ascii_lowercase();
+            if guard
+                .config
+                .favorites
+                .iter()
+                .any(|f| f.path.trim_end_matches('/').eq_ignore_ascii_case(&norm_key))
+            {
+                None
+            } else {
+                let clean_name = name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| display_name(&full));
+                guard.config.favorites_initialized = true;
+                guard.config.favorites.push(FavoritePlace {
+                    id: format!("fav-{}", now_ms()),
+                    name: clean_name.clone(),
+                    path: full,
+                });
+                let _ = guard.config_store.save(&guard.config);
+                Some(clean_name)
+            }
+        };
+        if let Some(label) = result {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Added '{label}' to Favorites"),
+            }));
+        } else {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: "Folder is already in Favorites".to_string(),
+            }));
+        }
+    }
+
+    pub fn rename_favorite(&self, id: &str, new_name: String) {
+        let clean = new_name.trim().to_string();
+        if clean.is_empty() {
+            return;
+        }
+        let updated = {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(f) = guard.config.favorites.iter_mut().find(|f| f.id == id) {
+                f.name = clean.clone();
+                let _ = guard.config_store.save(&guard.config);
+                true
+            } else {
+                false
+            }
+        };
+        if updated {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Renamed favorite to '{clean}'"),
+            }));
+        }
+    }
+
+    pub fn remove_favorite(&self, id: &str) {
+        let removed_name = {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.favorites_initialized = true;
+            let name = guard
+                .config
+                .favorites
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| f.name.clone());
+            guard.config.favorites.retain(|f| f.id != id);
+            if name.is_some() {
+                let _ = guard.config_store.save(&guard.config);
+            }
+            name
+        };
+        if let Some(name) = removed_name {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Removed '{name}' from Favorites"),
+            }));
+        }
+    }
+
+    pub fn move_favorite(&self, id: &str, delta: i32) {
+        let moved = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let len = guard.config.favorites.len();
+            if let Some(idx) = guard.config.favorites.iter().position(|f| f.id == id) {
+                let target = (idx as isize + delta as isize).clamp(0, len.saturating_sub(1) as isize) as usize;
+                if target != idx {
+                    guard.config.favorites.swap(idx, target);
+                    let _ = guard.config_store.save(&guard.config);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if moved {
+            self.emit(None);
+        }
+    }
+
+    pub fn reset_favorites(&self) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.favorites = default_favorites(&guard.home);
+            guard.config.favorites_initialized = true;
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: "Restored default Favorites".to_string(),
+        }));
+    }
+
+    pub fn archive_project(&self, name: &str) {
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let root = PathBuf::from(&guard.config.projects_root);
+            let old_path = root.join(name).to_string_lossy().to_string();
+            let archived = archive_project_dir(&root, name);
+            if archived.is_ok() {
+                guard.config.pinned.retain(|p| p != &old_path);
+                guard.config.recent_projects.retain(|p| p != name);
+                let _ = guard.config_store.save(&guard.config);
+            }
+            archived
+        };
+        match res {
+            Ok(_) => self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Archived project '{name}'"),
+            })),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: e,
+            })),
+        }
+    }
+
+    pub fn unarchive_project(&self, name: &str) {
+        let res = {
+            let guard = self.state.lock().expect("controller lock");
+            let root = PathBuf::from(&guard.config.projects_root);
+            unarchive_project_dir(&root, name)
+        };
+        match res {
+            Ok(_) => self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Restored project '{name}' from archive"),
+            })),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: e,
+            })),
+        }
+    }
+
+    pub fn rename_project(&self, name: &str, new_name: &str) {
+        let clean = new_name.trim();
+        if clean.is_empty() || clean == name {
+            return;
+        }
+        if clean == ARCHIVE_DIR_NAME || clean.contains('/') || clean.contains('\\') {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: format!("Invalid project name: '{clean}'"),
+            }));
+            return;
+        }
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let root = PathBuf::from(&guard.config.projects_root);
+            let old_path = root.join(name);
+            match rename_entry(&old_path, clean) {
+                Ok(new_path) => {
+                    let old_s = old_path.to_string_lossy().to_string();
+                    let new_s = new_path.to_string_lossy().to_string();
+                    for p in &mut guard.config.pinned {
+                        if p == &old_s {
+                            *p = new_s.clone();
+                        }
+                    }
+                    for f in &mut guard.config.favorites {
+                        if f.path == old_s {
+                            f.path = new_s.clone();
+                            if f.name == name {
+                                f.name = clean.to_string();
+                            }
+                        }
+                    }
+                    for rp in &mut guard.config.recent_projects {
+                        if rp == name {
+                            *rp = clean.to_string();
+                        }
+                    }
+                    for r in &mut guard.config.auto_route_rules {
+                        if r.target_project == name {
+                            r.target_project = clean.to_string();
+                        }
+                    }
+                    for v in guard.config.last_project_by_source.values_mut() {
+                        if v == name {
+                            *v = clean.to_string();
+                        }
+                    }
+                    if let Some(cat_id) = guard.config.project_category_map.remove(name) {
+                        guard
+                            .config
+                            .project_category_map
+                            .insert(clean.to_string(), cat_id);
+                    }
+                    let _ = guard.config_store.save(&guard.config);
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        };
+        match res {
+            Ok(()) => self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Renamed project '{name}' → '{clean}'"),
+            })),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: e,
+            })),
+        }
+    }
+
+    pub fn trash_project(&self, name: &str, archived: bool) {
+        if name.trim().is_empty() || name.contains('/') || name.contains('\\') || name == ".." {
+            return;
+        }
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let root = PathBuf::from(&guard.config.projects_root);
+            let target = if archived {
+                root.join(ARCHIVE_DIR_NAME).join(name)
+            } else {
+                root.join(name)
+            };
+            let target_s = target.to_string_lossy().to_string();
+            let trashed = move_to_trash(&target);
+            if trashed.is_ok() {
+                guard.config.pinned.retain(|p| p != &target_s);
+                guard.config.favorites.retain(|f| f.path != target_s);
+                guard.config.recent_projects.retain(|p| p != name);
+                let _ = guard.config_store.save(&guard.config);
+            }
+            trashed
+        };
+        match res {
+            Ok(_) => self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Moved project '{name}' to Trash"),
+            })),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: e,
+            })),
+        }
+    }
+
     pub fn route_inbox(
         &self,
         path: &str,
@@ -1233,7 +1761,7 @@ impl AppController {
 
         let (routed, failed, dest_dir, proj_dir, terminal, ai_tool) = {
             let mut guard = self.state.lock().expect("controller lock");
-            let base_project = PathBuf::from(&guard.config.projects_root).join(&clean_project);
+            let base_project = guard.config.resolve_project_dir(&clean_project);
             let dest_path = if sub.is_empty() || sub == "." {
                 base_project.clone()
             } else {
@@ -1559,6 +2087,62 @@ impl AppController {
         }));
     }
 
+    pub fn update_custom_cloud_storage(
+        &self,
+        id: String,
+        name: String,
+        path: String,
+        provider: CloudProvider,
+        badge: Option<String>,
+    ) {
+        let raw_path = path.trim();
+        if raw_path.is_empty() {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: "Storage folder path cannot be empty".to_string(),
+            }));
+            return;
+        }
+        let updated = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let normalized = normalize_input_path(raw_path, &guard.home);
+            let full = normalized.to_string_lossy().to_string();
+            let clean_name = if name.trim().is_empty() {
+                display_name(&full)
+            } else {
+                name.trim().to_string()
+            };
+            let clean_badge = badge
+                .unwrap_or_default()
+                .trim()
+                .chars()
+                .take(4)
+                .collect::<String>()
+                .to_ascii_uppercase();
+            if let Some(c) = guard
+                .config
+                .custom_cloud_storages
+                .iter_mut()
+                .find(|c| c.id == id)
+            {
+                c.name = clean_name.clone();
+                c.path = full;
+                c.provider = provider;
+                c.badge = clean_badge;
+                let _ = guard.config_store.save(&guard.config);
+                Some(clean_name)
+            } else {
+                None
+            }
+        };
+        if let Some(label) = updated {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Updated online storage '{label}'"),
+            }));
+        }
+    }
+
     pub fn remove_custom_cloud_storage(&self, id: &str) {
         let removed = {
             let mut guard = self.state.lock().expect("controller lock");
@@ -1574,6 +2158,518 @@ impl AppController {
             self.emit(Some(ToastNotice {
                 kind: "info".to_string(),
                 text: "Removed custom online storage".to_string(),
+            }));
+        }
+    }
+
+    pub fn hide_cloud_storage(&self, path: &str) {
+        let clean = path.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let added = {
+            let mut guard = self.state.lock().expect("controller lock");
+            if !guard
+                .config
+                .hidden_cloud_paths
+                .iter()
+                .any(|p| p.eq_ignore_ascii_case(clean))
+            {
+                guard.config.hidden_cloud_paths.push(clean.to_string());
+                let _ = guard.config_store.save(&guard.config);
+                true
+            } else {
+                false
+            }
+        };
+        if added {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Hid '{}' from Cloud Storage", display_name(clean)),
+            }));
+        }
+    }
+
+    pub fn unhide_all_cloud_storages(&self) {
+        let count = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let n = guard.config.hidden_cloud_paths.len();
+            if n > 0 {
+                guard.config.hidden_cloud_paths.clear();
+                let _ = guard.config_store.save(&guard.config);
+            }
+            n
+        };
+        if count > 0 {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Restored {count} hidden cloud storage(s)"),
+            }));
+        }
+    }
+
+    pub fn set_outbound_folder(&self, path: &str) {
+        let clean = path.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let label = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let full = normalize_input_path(clean, &guard.home)
+                .to_string_lossy()
+                .to_string();
+            guard.config.outbound_folder = full.clone();
+            let cfg_clone = guard.config.clone();
+            let _ = guard.config_store.save(&guard.config);
+            if let Some(w) = &guard.watcher {
+                w.reload(cfg_clone);
+            }
+            display_name(&full)
+        };
+        self.scan_receipts(false);
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Set Outbound Staging to '{label}'"),
+        }));
+    }
+
+    pub fn clear_outbound_folder(&self) {
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.outbound_folder.clear();
+            let cfg_clone = guard.config.clone();
+            let _ = guard.config_store.save(&guard.config);
+            if let Some(w) = &guard.watcher {
+                w.reload(cfg_clone);
+            }
+        }
+        self.emit(Some(ToastNotice {
+            kind: "info".to_string(),
+            text: "Cleared Outbound Staging folder".to_string(),
+        }));
+    }
+
+    pub fn set_endpoint_label(&self, path: &str, label: String) {
+        let clean_path = path.trim().trim_end_matches('/').to_string();
+        if clean_path.is_empty() {
+            return;
+        }
+        let clean_label = label.trim().to_string();
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            if clean_label.is_empty() {
+                guard.config.endpoint_labels.remove(&clean_path);
+            } else {
+                guard
+                    .config
+                    .endpoint_labels
+                    .insert(clean_path, clean_label.clone());
+            }
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: if clean_label.is_empty() {
+                "Reset endpoint label".to_string()
+            } else {
+                format!("Renamed endpoint to '{clean_label}'")
+            },
+        }));
+    }
+
+    pub fn add_project_category(&self, name: String, color: Option<String>) {
+        let clean = name.trim().to_string();
+        if clean.is_empty() {
+            return;
+        }
+        let col = color
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("cyan")
+            .to_string();
+        {
+            let mut guard = self.state.lock().expect("controller lock");
+            guard.config.project_categories.push(ProjectCategory {
+                id: format!("cat-{}", now_ms()),
+                name: clean.clone(),
+                color: col,
+            });
+            let _ = guard.config_store.save(&guard.config);
+        }
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Created category '{clean}'"),
+        }));
+    }
+
+    pub fn update_project_category(&self, id: &str, name: String, color: Option<String>) {
+        let clean = name.trim().to_string();
+        if clean.is_empty() {
+            return;
+        }
+        let updated = {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(cat) = guard
+                .config
+                .project_categories
+                .iter_mut()
+                .find(|c| c.id == id)
+            {
+                cat.name = clean.clone();
+                if let Some(c) = color.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    cat.color = c.to_string();
+                }
+                let _ = guard.config_store.save(&guard.config);
+                true
+            } else {
+                false
+            }
+        };
+        if updated {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Updated category '{clean}'"),
+            }));
+        }
+    }
+
+    pub fn remove_project_category(&self, id: &str) {
+        let removed_name = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let name = guard
+                .config
+                .project_categories
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.name.clone());
+            guard.config.project_categories.retain(|c| c.id != id);
+            for cp in &mut guard.config.custom_projects {
+                if cp.category_id == id {
+                    cp.category_id.clear();
+                }
+            }
+            guard.config.project_category_map.retain(|_, v| v != id);
+            if name.is_some() {
+                let _ = guard.config_store.save(&guard.config);
+            }
+            name
+        };
+        if let Some(name) = removed_name {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Removed category '{name}' (projects kept)"),
+            }));
+        }
+    }
+
+    pub fn move_project_category(&self, id: &str, delta: i32) {
+        let moved = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let len = guard.config.project_categories.len();
+            if let Some(idx) = guard
+                .config
+                .project_categories
+                .iter()
+                .position(|c| c.id == id)
+            {
+                let target = (idx as isize + delta as isize)
+                    .clamp(0, len.saturating_sub(1) as isize) as usize;
+                if target != idx {
+                    guard.config.project_categories.swap(idx, target);
+                    let _ = guard.config_store.save(&guard.config);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if moved {
+            self.emit(None);
+        }
+    }
+
+    pub fn add_custom_project(
+        &self,
+        name: String,
+        path: String,
+        category_id: Option<String>,
+        default_subfolder: Option<String>,
+    ) {
+        let raw = path.trim();
+        if raw.is_empty() {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: "Choose a folder path for the project first".to_string(),
+            }));
+            return;
+        }
+        let label = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let norm = normalize_input_path(raw, &guard.home);
+            let full = norm.to_string_lossy().to_string();
+            let clean_name = if name.trim().is_empty() {
+                display_name(&full)
+            } else {
+                name.trim().to_string()
+            };
+            let cat = category_id.unwrap_or_default().trim().to_string();
+            let sub = default_subfolder
+                .unwrap_or_else(|| "data".to_string())
+                .trim()
+                .trim_matches('/')
+                .to_string();
+            // Avoid duplicating exact path; update existing if same path
+            if let Some(existing) = guard
+                .config
+                .custom_projects
+                .iter_mut()
+                .find(|p| p.path.trim_end_matches('/').eq_ignore_ascii_case(full.trim_end_matches('/')))
+            {
+                existing.name = clean_name.clone();
+                existing.category_id = cat;
+                existing.default_subfolder = sub;
+                existing.archived = false;
+            } else {
+                guard.config.custom_projects.push(CustomProject {
+                    id: format!("proj-{}", now_ms()),
+                    name: clean_name.clone(),
+                    path: full,
+                    category_id: cat,
+                    default_subfolder: sub,
+                    archived: false,
+                });
+            }
+            let _ = guard.config_store.save(&guard.config);
+            clean_name
+        };
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: format!("Linked project '{label}'"),
+        }));
+    }
+
+    pub fn update_custom_project(
+        &self,
+        id: &str,
+        name: String,
+        path: String,
+        category_id: Option<String>,
+        default_subfolder: Option<String>,
+    ) {
+        let raw = path.trim();
+        if raw.is_empty() {
+            return;
+        }
+        let updated = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let norm = normalize_input_path(raw, &guard.home);
+            let full = norm.to_string_lossy().to_string();
+            let clean_name = if name.trim().is_empty() {
+                display_name(&full)
+            } else {
+                name.trim().to_string()
+            };
+            if let Some(cp) = guard.config.custom_projects.iter_mut().find(|p| p.id == id) {
+                cp.name = clean_name.clone();
+                cp.path = full;
+                if let Some(c) = category_id {
+                    cp.category_id = c.trim().to_string();
+                }
+                if let Some(s) = default_subfolder {
+                    cp.default_subfolder = s.trim().trim_matches('/').to_string();
+                }
+                let _ = guard.config_store.save(&guard.config);
+                Some(clean_name)
+            } else {
+                None
+            }
+        };
+        if let Some(label) = updated {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Updated project '{label}'"),
+            }));
+        }
+    }
+
+    pub fn remove_custom_project(&self, id: &str) {
+        let removed_name = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let name = guard
+                .config
+                .custom_projects
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| p.name.clone());
+            guard.config.custom_projects.retain(|p| p.id != id);
+            if name.is_some() {
+                let _ = guard.config_store.save(&guard.config);
+            }
+            name
+        };
+        if let Some(label) = removed_name {
+            self.emit(Some(ToastNotice {
+                kind: "info".to_string(),
+                text: format!("Unlinked project '{label}' (folder untouched on disk)"),
+            }));
+        }
+    }
+
+    pub fn toggle_custom_project_archive(&self, id: &str, archived: bool) {
+        let label = {
+            let mut guard = self.state.lock().expect("controller lock");
+            if let Some(cp) = guard.config.custom_projects.iter_mut().find(|p| p.id == id) {
+                cp.archived = archived;
+                let n = cp.name.clone();
+                let _ = guard.config_store.save(&guard.config);
+                Some(n)
+            } else {
+                None
+            }
+        };
+        if let Some(name) = label {
+            self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: if archived {
+                    format!("Archived linked project '{name}'")
+                } else {
+                    format!("Restored linked project '{name}'")
+                },
+            }));
+        }
+    }
+
+    pub fn create_root_project(&self, name: String, category_id: Option<String>) {
+        let clean = name.trim().replace(['/', '\\'], "-");
+        if clean.is_empty() || clean == "." || clean == ".." || clean == ARCHIVE_DIR_NAME {
+            self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: "Invalid project folder name".to_string(),
+            }));
+            return;
+        }
+        let res = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let dir = PathBuf::from(&guard.config.projects_root).join(&clean);
+            match fs::create_dir_all(&dir) {
+                Ok(()) => {
+                    if let Some(cat) = category_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                        guard
+                            .config
+                            .project_category_map
+                            .insert(clean.clone(), cat.to_string());
+                        let _ = guard.config_store.save(&guard.config);
+                    }
+                    Ok(())
+                }
+                Err(e) => Err(format!("create project folder: {e}")),
+            }
+        };
+        match res {
+            Ok(()) => self.emit(Some(ToastNotice {
+                kind: "ok".to_string(),
+                text: format!("Created project '{clean}'"),
+            })),
+            Err(e) => self.emit(Some(ToastNotice {
+                kind: "error".to_string(),
+                text: e,
+            })),
+        }
+    }
+
+    pub fn set_project_category(
+        &self,
+        project_id: &str,
+        is_custom: bool,
+        project_name: &str,
+        category_id: &str,
+    ) {
+        let clean_cat = category_id.trim().to_string();
+        let cat_label = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let label = guard
+                .config
+                .project_categories
+                .iter()
+                .find(|c| c.id == clean_cat)
+                .map(|c| c.name.clone());
+            if is_custom {
+                if let Some(cp) = guard
+                    .config
+                    .custom_projects
+                    .iter_mut()
+                    .find(|p| p.id == project_id)
+                {
+                    cp.category_id = clean_cat.clone();
+                }
+            } else if clean_cat.is_empty() {
+                guard.config.project_category_map.remove(project_name);
+            } else {
+                guard
+                    .config
+                    .project_category_map
+                    .insert(project_name.to_string(), clean_cat.clone());
+            }
+            let _ = guard.config_store.save(&guard.config);
+            label
+        };
+        self.emit(Some(ToastNotice {
+            kind: "ok".to_string(),
+            text: match cat_label {
+                Some(c) => format!("Moved '{project_name}' to '{c}'"),
+                None => format!("Removed '{project_name}' from category"),
+            },
+        }));
+    }
+
+    pub fn toggle_inbound_folder(&self, path: &str, watch: bool) {
+        let clean = path.trim();
+        if clean.is_empty() {
+            return;
+        }
+        let (changed, label) = {
+            let mut guard = self.state.lock().expect("controller lock");
+            let full = normalize_input_path(clean, &guard.home)
+                .to_string_lossy()
+                .to_string();
+            let before = guard.config.inbound_folders.len();
+            if watch {
+                if !guard
+                    .config
+                    .inbound_folders
+                    .iter()
+                    .any(|p| p.eq_ignore_ascii_case(&full))
+                {
+                    guard.config.inbound_folders.push(full.clone());
+                }
+            } else {
+                guard
+                    .config
+                    .inbound_folders
+                    .retain(|p| !p.eq_ignore_ascii_case(&full));
+            }
+            let changed = guard.config.inbound_folders.len() != before;
+            if changed {
+                let cfg_clone = guard.config.clone();
+                let _ = guard.config_store.save(&guard.config);
+                if let Some(w) = &guard.watcher {
+                    w.reload(cfg_clone);
+                }
+            }
+            (changed, display_name(&full))
+        };
+        if changed {
+            self.scan_inbox_and_auto_route(false);
+            self.emit(Some(ToastNotice {
+                kind: if watch { "ok" } else { "info" }.to_string(),
+                text: if watch {
+                    format!("Watching '{label}' for inbound files")
+                } else {
+                    format!("Stopped watching '{label}'")
+                },
             }));
         }
     }
@@ -1669,6 +2765,18 @@ impl AppController {
             }
             if let Some(v) = patch.hidden_cloud_paths {
                 guard.config.hidden_cloud_paths = v;
+            }
+            if let Some(v) = patch.project_categories {
+                guard.config.project_categories = v;
+            }
+            if let Some(v) = patch.custom_projects {
+                guard.config.custom_projects = v;
+            }
+            if let Some(v) = patch.project_category_map {
+                guard.config.project_category_map = v;
+            }
+            if let Some(v) = patch.endpoint_labels {
+                guard.config.endpoint_labels = v;
             }
             if !guard
                 .config
@@ -1858,17 +2966,18 @@ impl AppController {
     }
 }
 
-fn build_quick_places(home: &Path) -> Vec<QuickPlace> {
+fn default_favorites(home: &Path) -> Vec<FavoritePlace> {
     let candidates = [
-        ("Home", home.to_path_buf()),
-        ("Desktop", home.join("Desktop")),
-        ("Documents", home.join("Documents")),
-        ("Downloads", home.join("Downloads")),
+        ("fav-home", "Home", home.to_path_buf()),
+        ("fav-desktop", "Desktop", home.join("Desktop")),
+        ("fav-documents", "Documents", home.join("Documents")),
+        ("fav-downloads", "Downloads", home.join("Downloads")),
     ];
     candidates
         .into_iter()
-        .filter(|(_, p)| p.is_dir())
-        .map(|(name, p)| QuickPlace {
+        .filter(|(_, _, p)| p.is_dir())
+        .map(|(id, name, p)| FavoritePlace {
+            id: id.to_string(),
             name: name.to_string(),
             path: p.to_string_lossy().to_string(),
         })

@@ -130,6 +130,8 @@ pub fn list_dir(dir: &Path, show_hidden: bool) -> Result<Vec<FileEntry>, String>
     Ok(entries)
 }
 
+pub const ARCHIVE_DIR_NAME: &str = "_Archive";
+
 pub fn list_subdir_names(dir: &Path) -> Vec<String> {
     let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
@@ -150,6 +152,58 @@ pub fn list_subdir_names(dir: &Path) -> Vec<String> {
         .collect();
     names.sort_by(|a, b| natural_cmp(a, b));
     names
+}
+
+pub fn list_active_projects(projects_root: &Path) -> Vec<String> {
+    list_subdir_names(projects_root)
+        .into_iter()
+        .filter(|n| n != ARCHIVE_DIR_NAME)
+        .collect()
+}
+
+pub fn list_archived_projects(projects_root: &Path) -> Vec<String> {
+    list_subdir_names(&projects_root.join(ARCHIVE_DIR_NAME))
+}
+
+fn validate_single_folder_name(name: &str) -> Result<&str, String> {
+    let clean = name.trim();
+    if clean.is_empty()
+        || clean == "."
+        || clean == ".."
+        || clean == ARCHIVE_DIR_NAME
+        || clean.contains('/')
+        || clean.contains('\\')
+    {
+        return Err(format!("Invalid project name: '{name}'"));
+    }
+    Ok(clean)
+}
+
+/// Moves `<projects_root>/<name>` into `<projects_root>/_Archive/<name>` safely (collision-safe).
+pub fn archive_project_dir(projects_root: &Path, name: &str) -> Result<PathBuf, String> {
+    let clean = validate_single_folder_name(name)?;
+    let src = projects_root.join(clean);
+    if !src.is_dir() {
+        return Err(format!("Project folder not found: {}", src.display()));
+    }
+    let archive_root = projects_root.join(ARCHIVE_DIR_NAME);
+    fs::create_dir_all(&archive_root)
+        .map_err(|e| format!("create archive folder {}: {e}", archive_root.display()))?;
+    let (dst, _) = move_with_policy(&src, &archive_root, ConflictPolicy::Rename, false)?;
+    Ok(dst)
+}
+
+/// Restores `<projects_root>/_Archive/<name>` back to `<projects_root>/<name>` safely.
+pub fn unarchive_project_dir(projects_root: &Path, name: &str) -> Result<PathBuf, String> {
+    let clean = validate_single_folder_name(name)?;
+    let src = projects_root.join(ARCHIVE_DIR_NAME).join(clean);
+    if !src.is_dir() {
+        return Err(format!("Archived project not found: {}", src.display()));
+    }
+    fs::create_dir_all(projects_root)
+        .map_err(|e| format!("create projects root {}: {e}", projects_root.display()))?;
+    let (dst, _) = move_with_policy(&src, projects_root, ConflictPolicy::Rename, false)?;
+    Ok(dst)
 }
 
 /// `report.csv` -> `report (2).csv` -> `report (3).csv` until free.

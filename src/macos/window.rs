@@ -160,36 +160,51 @@ pub fn install_glass_backdrop(
     force_embedded_webview_transparent(window);
 }
 
+/// Returns `true` when macOS System Settings is currently in Dark Mode
+/// (reads `AppleInterfaceStyle` from `NSUserDefaults`, unaffected by per-window overrides).
+pub fn is_macos_dark_mode() -> bool {
+    unsafe {
+        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        if defaults.is_null() {
+            return false;
+        }
+        let key = NSString::from_str("AppleInterfaceStyle");
+        let val: *mut AnyObject = msg_send![defaults, stringForKey: &*key];
+        if val.is_null() {
+            return false;
+        }
+        let utf8: *const std::os::raw::c_char = msg_send![val, UTF8String];
+        if utf8.is_null() {
+            return false;
+        }
+        std::ffi::CStr::from_ptr(utf8)
+            .to_str()
+            .map(|s| s.eq_ignore_ascii_case("dark"))
+            .unwrap_or(false)
+    }
+}
+
 pub fn apply_window_appearance(
     window: &tao::window::Window,
     surface: SurfaceStyle,
     appearance: AppearanceMode,
 ) {
     unsafe {
+        let ap_ptr: *mut AnyObject = match appearance {
+            AppearanceMode::System => std::ptr::null_mut(),
+            AppearanceMode::Light => {
+                let name = NSString::from_str("NSAppearanceNameAqua");
+                msg_send![class!(NSAppearance), appearanceNamed: &*name]
+            }
+            AppearanceMode::Dark => {
+                let name = NSString::from_str("NSAppearanceNameDarkAqua");
+                msg_send![class!(NSAppearance), appearanceNamed: &*name]
+            }
+        };
+
         let ns_win = window.ns_window() as *mut AnyObject;
         if !ns_win.is_null() {
-            match appearance {
-                AppearanceMode::System => {
-                    let nil: *mut AnyObject = std::ptr::null_mut();
-                    let _: () = msg_send![ns_win, setAppearance: nil];
-                }
-                AppearanceMode::Light => {
-                    let name = NSString::from_str("NSAppearanceNameVibrantLight");
-                    let ap: *mut AnyObject =
-                        msg_send![class!(NSAppearance), appearanceNamed: &*name];
-                    if !ap.is_null() {
-                        let _: () = msg_send![ns_win, setAppearance: ap];
-                    }
-                }
-                AppearanceMode::Dark => {
-                    let name = NSString::from_str("NSAppearanceNameVibrantDark");
-                    let ap: *mut AnyObject =
-                        msg_send![class!(NSAppearance), appearanceNamed: &*name];
-                    if !ap.is_null() {
-                        let _: () = msg_send![ns_win, setAppearance: ap];
-                    }
-                }
-            }
+            let _: () = msg_send![ns_win, setAppearance: ap_ptr];
         }
 
         let vev_ptr = EFFECT_VIEW_PTR.load(Ordering::SeqCst) as *const NSVisualEffectView;
@@ -200,6 +215,9 @@ pub fn apply_window_appearance(
                 SurfaceStyle::Frosted => NSVisualEffectMaterial::Sidebar,
             };
             vev.setMaterial(mat);
+            let vev_obj = vev_ptr as *mut AnyObject;
+            let _: () = msg_send![vev_obj, setAppearance: ap_ptr];
+            let _: () = msg_send![vev_obj, setNeedsDisplay: Bool::YES];
         }
     }
 }

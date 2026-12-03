@@ -41,7 +41,8 @@
   --line: rgba(15, 23, 42, 0.09);
   --line-soft: rgba(15, 23, 42, 0.05);
   --control-bg: rgba(255, 255, 255, calc(0.56 + var(--u-op)*0.36));
-  --control-hover: rgba(235, 242, 254, 0.95);
+  --control-hover: rgba(219, 232, 252, 0.96);
+  --row-hover: rgba(15, 23, 42, 0.065);
   --control-border: rgba(15, 23, 42, 0.14);
   --input-bg: rgba(255, 255, 255, 0.78);
   --seg-bg: rgba(15, 23, 42, 0.065);
@@ -73,9 +74,11 @@
 }
 
 html[data-surface="frosted"][data-tone="light"] {
-  --paper-sheen: rgba(245, 247, 251, calc(0.36 + var(--u-op)*0.60));
-  --sidebar-bg: rgba(243, 246, 251, calc(0.32 + var(--u-op)*0.62));
-  --card-bg: rgba(255, 255, 255, calc(0.58 + var(--u-op)*0.40));
+  --paper-sheen: rgba(244, 246, 251, calc(0.46 + var(--u-op)*0.50));
+  --sidebar-bg: rgba(240, 244, 250, calc(0.44 + var(--u-op)*0.52));
+  --topbar-bg: rgba(247, 249, 253, calc(0.50 + var(--u-op)*0.46));
+  --dock-bg: rgba(243, 246, 252, calc(0.54 + var(--u-op)*0.44));
+  --card-bg: rgba(255, 255, 255, calc(0.68 + var(--u-op)*0.30));
   --card-highlight: none;
   --specular: 0;
 }
@@ -111,6 +114,7 @@ html[data-tone="dark"] {
   --line-soft: rgba(255, 255, 255, 0.045);
   --control-bg: rgba(255, 255, 255, 0.075);
   --control-hover: rgba(255, 255, 255, 0.14);
+  --row-hover: rgba(255, 255, 255, 0.085);
   --control-border: rgba(255, 255, 255, 0.14);
   --input-bg: rgba(9, 13, 22, 0.56);
   --seg-bg: rgba(255, 255, 255, 0.07);
@@ -140,9 +144,11 @@ html[data-tone="dark"] {
 }
 
 html[data-surface="frosted"][data-tone="dark"] {
-  --paper-sheen: rgba(16, 19, 26, calc(0.40 + var(--u-op)*0.56));
-  --sidebar-bg: rgba(20, 23, 30, calc(0.36 + var(--u-op)*0.58));
-  --card-bg: rgba(28, 32, 42, calc(0.46 + var(--u-op)*0.48));
+  --paper-sheen: rgba(18, 21, 28, calc(0.50 + var(--u-op)*0.46));
+  --sidebar-bg: rgba(22, 25, 33, calc(0.48 + var(--u-op)*0.48));
+  --topbar-bg: rgba(20, 24, 32, calc(0.54 + var(--u-op)*0.42));
+  --dock-bg: rgba(17, 20, 28, calc(0.56 + var(--u-op)*0.40));
+  --card-bg: rgba(30, 34, 44, calc(0.58 + var(--u-op)*0.38));
   --card-highlight: none;
   --specular: 0;
 }
@@ -267,12 +273,109 @@ svg { display: block; flex-shrink: 0; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px 4px;
+  gap: 4px;
+  padding: 0 4px 4px 2px;
   font-size: 10.5px;
   font-weight: 720;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted-soft);
+}
+.sb-sec-toggle {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+}
+.sb-sec-toggle:hover { background: var(--row-hover); color: var(--ink-strong); }
+.sb-sec-chev {
+  display: inline-flex;
+  font-size: 9.5px;
+  opacity: 0.72;
+  width: 10px;
+  justify-content: center;
+}
+.sb-sec-count {
+  font: 650 9.5px var(--font-mono);
+  color: var(--muted-soft);
+  opacity: 0.8;
+}
+.sb-sec-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.sb-cat-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+}
+.sb-cat-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px 4px 5px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 640;
+  cursor: pointer;
+}
+.sb-cat-head:hover { background: var(--row-hover); color: var(--ink-strong); }
+.sb-cat-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sb-cat-acts {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.sb-cat-head:hover .sb-cat-acts { display: inline-flex; }
+.sb-cat-children {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: 11px;
+  padding-left: 7px;
+  border-left: 1px solid var(--line);
+}
+.cat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cat-dot.cyan { background: #38bdf8; }
+.cat-dot.emerald { background: #34d399; }
+.cat-dot.amber { background: #fbbf24; }
+.cat-dot.violet { background: #a78bfa; }
+.cat-dot.blue { background: #60a5fa; }
+.cat-dot.rose { background: #fb7185; }
+.sb-uncat-lbl {
+  padding: 4px 8px 2px;
+  font-size: 10px;
+  font-weight: 660;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-soft);
+  opacity: 0.78;
 }
 .sb-list { display: flex; flex-direction: column; gap: 2px; }
 .sb-row {
@@ -290,7 +393,7 @@ svg { display: block; flex-shrink: 0; }
   text-align: left;
   transition: background 0.14s var(--ease), color 0.14s, border-color 0.14s;
 }
-.sb-row:hover { background: var(--control-bg); color: var(--ink); }
+.sb-row:hover { background: var(--row-hover); color: var(--ink-strong); }
 .sb-row.active {
   background: var(--selection);
   border-color: var(--selection-border);
@@ -305,8 +408,10 @@ svg { display: block; flex-shrink: 0; }
 .sb-lr {
   display: none;
   gap: 3px;
+  flex-shrink: 0;
 }
-.sb-row:hover .sb-lr { display: inline-flex; }
+.sb-row:hover .sb-lr,
+.sb-row.menu-open .sb-lr { display: inline-flex; }
 .sb-lr-btn {
   border: 1px solid var(--control-border);
   background: var(--control-bg);
@@ -316,15 +421,68 @@ svg { display: block; flex-shrink: 0; }
   border-radius: 5px;
 }
 .sb-lr-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sb-lr-btn.more { padding: 3px 5px; letter-spacing: 0; }
+.sb-pin-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.sb-row.archived {
+  opacity: 0.72;
+}
+.sb-archive-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 3px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-soft);
+  font-size: 11px;
+  font-weight: 620;
+  text-align: left;
+}
+.sb-archive-toggle:hover { background: var(--row-hover); color: var(--ink-strong); }
+.sb-sub-link {
+  border: none;
+  background: transparent;
+  color: var(--accent-bright);
+  font-size: 11px;
+  font-weight: 560;
+  padding: 3px 8px;
+  text-align: left;
+  width: 100%;
+  border-radius: 6px;
+}
+.sb-sub-link:hover { background: var(--row-hover); text-decoration: underline; }
 
 .sidebar-footer {
+  flex-shrink: 0;
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 6px;
+}
+.sidebar-footer .seg {
+  width: 100%;
+  display: grid;
+}
+.sidebar-footer .seg.seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sidebar-footer .seg.seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sidebar-footer .seg button {
+  justify-content: center;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 11px;
+  gap: 4px;
 }
 
 /* ── Main Commander Canvas ── */
@@ -481,7 +639,7 @@ svg { display: block; flex-shrink: 0; }
   font-weight: 540;
   flex-shrink: 0;
 }
-.ptab:hover { background: var(--control-bg); color: var(--ink); }
+.ptab:hover { background: var(--row-hover); color: var(--ink-strong); }
 .ptab.active {
   background: var(--seg-active);
   border-color: var(--line);
@@ -535,10 +693,163 @@ svg { display: block; flex-shrink: 0; }
   font-size: 11.5px; font-weight: 520;
   padding: 2px 5px; border-radius: 5px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
-.crumb-btn:hover { background: var(--control-bg); color: var(--ink-strong); }
+.crumb-btn:hover { background: var(--row-hover); color: var(--ink-strong); }
 .crumb-btn.last { color: var(--ink-strong); font-weight: 650; }
-.crumb-sep { color: var(--muted-soft); font-size: 10px; }
+.crumb-btn.root-chip {
+  color: var(--accent-bright);
+  font-weight: 620;
+}
+.crumb-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-soft);
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: background 0.12s, color 0.12s, transform 0.12s;
+}
+.crumb-chev:hover, .crumb-chev.open {
+  background: var(--selection);
+  color: var(--accent-bright);
+}
+.crumb-chev.open svg { transform: rotate(90deg); }
+.crumb-ellipsis {
+  border: none;
+  background: var(--control-bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.crumb-ellipsis:hover, .crumb-ellipsis.open {
+  background: var(--selection);
+  color: var(--accent-bright);
+}
+
+/* Interactive Breadcrumb Subfolder Drill-Down Popover */
+.crumb-popover {
+  position: fixed;
+  z-index: 330;
+  width: 268px;
+  max-height: 360px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--control-border);
+  background: var(--modal-bg);
+  box-shadow: 0 20px 52px rgba(0,0,0,0.44), var(--card-highlight);
+  backdrop-filter: blur(22px);
+}
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 4px 6px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 5px;
+}
+.cp-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 660;
+  color: var(--ink-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-search {
+  width: 100%;
+  height: 25px;
+  padding: 0 8px;
+  margin-bottom: 5px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  outline: none;
+}
+.cp-search:focus { border-color: var(--accent); }
+.cp-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 7px;
+  padding: 2px 3px 2px 6px;
+}
+.cp-row:hover { background: var(--row-hover); }
+.cp-row.active-branch {
+  background: var(--selection);
+}
+.cp-jump {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 540;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+}
+.cp-row.active-branch .cp-jump {
+  color: var(--accent-bright);
+  font-weight: 650;
+}
+.cp-jump-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-drill {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.cp-drill:hover {
+  background: var(--selection);
+  color: var(--accent-bright);
+}
+.cp-empty {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted-soft);
+}
 
 .pane-addr-input {
   width: 100%;
@@ -603,7 +914,7 @@ svg { display: block; flex-shrink: 0; }
   cursor: default;
   transition: background 0.1s;
 }
-.file-row:hover { background: var(--control-bg); }
+.file-row:hover { background: var(--row-hover); }
 .file-row.selected {
   background: var(--selection);
   border-color: var(--selection-border);
@@ -676,16 +987,33 @@ svg { display: block; flex-shrink: 0; }
 }
 .spine-btn.accent {
   background: linear-gradient(135deg, var(--accent), var(--accent-cyan));
+  border-color: transparent;
   color: #fff;
   box-shadow: 0 3px 10px rgba(56, 189, 248, 0.30);
 }
-.spine-btn.accent:hover { filter: brightness(1.08); }
+.spine-btn.accent:hover {
+  background: linear-gradient(135deg, var(--accent), var(--accent-cyan));
+  border-color: transparent;
+  color: #fff;
+  filter: brightness(1.08);
+}
 .spine-btn.emerald {
   background: var(--ok-bg);
   border-color: var(--ok-border);
   color: var(--ok-ink);
 }
+.spine-btn.emerald:hover {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-ink);
+  filter: brightness(1.06);
+}
 .spine-btn.active {
+  background: var(--selection);
+  border-color: var(--selection-border);
+  color: var(--accent-bright);
+}
+.spine-btn.active:hover {
   background: var(--selection);
   border-color: var(--selection-border);
   color: var(--accent-bright);
@@ -752,7 +1080,8 @@ svg { display: block; flex-shrink: 0; }
   font-weight: 580;
   white-space: nowrap;
 }
-.split-btn > button:hover:not(:disabled) { background: rgba(255,255,255,0.11); }
+.split-btn > button:hover:not(:disabled) { background: var(--row-hover); color: var(--ink-strong); }
+.split-btn.primary > button:hover:not(:disabled) { background: rgba(255,255,255,0.16); color: #fff; }
 .split-btn > button:disabled { opacity: 0.42; cursor: not-allowed; }
 .split-btn .split-caret {
   padding: 0 5px;
@@ -853,7 +1182,7 @@ svg { display: block; flex-shrink: 0; }
   font-size: 11px;
   font-weight: 580;
 }
-.chip-filter:hover { background: var(--control-bg); color: var(--ink); }
+.chip-filter:hover { background: var(--row-hover); color: var(--ink-strong); }
 .chip-filter.active {
   background: var(--selection);
   border-color: var(--selection-border);
@@ -915,7 +1244,7 @@ svg { display: block; flex-shrink: 0; }
   border-bottom: 1px solid var(--line-soft);
   transition: background 0.1s;
 }
-.inbox-table tbody tr:hover { background: var(--control-bg); }
+.inbox-table tbody tr:hover { background: var(--row-hover); }
 .inbox-table tbody tr.checked { background: var(--selection); }
 .inbox-table td {
   padding: 2px 8px;
@@ -1011,7 +1340,7 @@ svg { display: block; flex-shrink: 0; }
   font-size: 11.5px;
   font-weight: 600;
 }
-.dtab:hover { background: var(--control-bg); color: var(--ink); }
+.dtab:hover { background: var(--row-hover); color: var(--ink-strong); }
 .dtab.active {
   background: var(--selection);
   border-color: var(--selection-border);
@@ -1046,7 +1375,7 @@ svg { display: block; flex-shrink: 0; }
   border-bottom: 1px solid var(--line-soft);
   vertical-align: middle;
 }
-.q-table tr:hover td { background: var(--control-bg); }
+.q-table tr:hover td { background: var(--row-hover); }
 
 /* Dock Cards Grid (Inbox / Pipelines) */
 .dock-grid {
@@ -1114,24 +1443,38 @@ svg { display: block; flex-shrink: 0; }
   transition: all 0.14s var(--ease);
   white-space: nowrap;
 }
-.btn:hover:not(:disabled) { background: var(--control-hover); border-color: var(--selection-border); }
+.btn:hover:not(:disabled) { background: var(--control-hover); border-color: var(--selection-border); color: var(--ink-strong); }
 .btn:disabled { opacity: 0.42; cursor: not-allowed; }
 .btn.icon-only { width: 29px; padding: 0; }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
-.btn.ghost:hover:not(:disabled) { background: var(--control-bg); color: var(--ink-strong); }
+.btn.ghost:hover:not(:disabled) { background: var(--row-hover); border-color: transparent; color: var(--ink-strong); }
 .btn.active { background: var(--selection); border-color: var(--selection-border); color: var(--accent-bright); }
+.btn.active:hover:not(:disabled) { background: var(--selection); border-color: var(--selection-border); color: var(--accent-bright); filter: brightness(1.04); }
 .btn.primary {
   background: linear-gradient(135deg, var(--accent), var(--accent-cyan));
   border-color: transparent; color: #fff; font-weight: 620;
   box-shadow: 0 3px 12px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255,255,255,0.34);
 }
-.btn.primary:hover:not(:disabled) { filter: brightness(1.07); }
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--accent), var(--accent-cyan));
+  border-color: transparent; color: #fff;
+  filter: brightness(1.08);
+}
 .btn.emerald {
   background: linear-gradient(135deg, #10b981, #059669);
   border-color: transparent; color: #fff; font-weight: 620;
   box-shadow: 0 3px 10px rgba(16, 185, 129, 0.28);
 }
+.btn.emerald:hover:not(:disabled) {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border-color: transparent; color: #fff;
+  filter: brightness(1.08);
+}
 .btn.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-ink); }
+.btn.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: var(--danger-border); color: var(--danger-ink);
+}
 .btn.sm { height: 24px; padding: 0 8px; font-size: 11px; border-radius: 7px; }
 .btn.sm.icon-only { width: 24px; padding: 0; }
 
@@ -1145,6 +1488,7 @@ svg { display: block; flex-shrink: 0; }
   font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 7px;
   transition: all 0.14s;
 }
+.seg button:hover:not(.active) { background: var(--row-hover); color: var(--ink-strong); }
 .seg button.active {
   background: var(--seg-active); color: var(--ink-strong);
   box-shadow: 0 1px 3px rgba(0,0,0,0.14);
@@ -1336,17 +1680,28 @@ svg { display: block; flex-shrink: 0; }
     <div class="sidebar-scroll" id="sidebarScroll"></div>
 
     <div class="sidebar-footer">
-      <div class="seg" id="segSurface" title="Glass surface">
-        <button data-surface="liquid">Liquid</button>
-        <button data-surface="frosted">Frosted</button>
-      </div>
-      <div class="seg" id="segTone" title="Appearance">
-        <button data-tone="system">Auto</button>
-        <button data-tone="light" title="Light">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+      <div class="seg seg-2" id="segSurface" title="Glass surface">
+        <button data-surface="liquid">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <span>Liquid</span>
         </button>
-        <button data-tone="dark" title="Dark">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <button data-surface="frosted">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M12 3v18"/></svg>
+          <span>Frosted</span>
+        </button>
+      </div>
+      <div class="seg seg-3" id="segTone" title="Appearance">
+        <button data-tone="system" title="Match macOS System Appearance">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></svg>
+          <span>Auto</span>
+        </button>
+        <button data-tone="light" title="Light Mode">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+          <span>Light</span>
+        </button>
+        <button data-tone="dark" title="Dark Mode">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span>Dark</span>
         </button>
       </div>
     </div>
@@ -1508,6 +1863,9 @@ svg { display: block; flex-shrink: 0; }
 <!-- AI Tool Picker Popover -->
 <div class="ai-popover hidden" id="aiPopover"></div>
 
+<!-- Breadcrumb Subfolder Drill-Down Popover -->
+<div class="crumb-popover hidden" id="crumbPopover"></div>
+
 <!-- Settings Modal -->
 <div class="backdrop hidden" id="settingsModal"></div>
 
@@ -1539,6 +1897,16 @@ svg { display: block; flex-shrink: 0; }
     };
   }
 
+  function loadJsonPref(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) { return fallback; }
+  }
+  function saveJsonPref(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+
   const state = {
     snap: /*__MACFILES_INITIAL_STATE__*/null,
     layout: 'dual', // 'dual' | 'single'
@@ -1565,7 +1933,30 @@ svg { display: block; flex-shrink: 0; }
     settingsOpen: false,
     settingsTab: 'folders',
     settingsDraft: null,
+    showArchivedProjects: false,
+    secCollapsed: loadJsonPref('macfiles.secCollapsed', {}),
+    catCollapsed: loadJsonPref('macfiles.catCollapsed', {}),
   };
+
+  const CAT_COLORS = [
+    { value: 'cyan', label: 'Cyan' },
+    { value: 'emerald', label: 'Emerald' },
+    { value: 'amber', label: 'Amber' },
+    { value: 'violet', label: 'Violet' },
+    { value: 'blue', label: 'Blue' },
+    { value: 'rose', label: 'Rose' },
+  ];
+
+  function toggleSidebarSec(key) {
+    state.secCollapsed[key] = !state.secCollapsed[key];
+    saveJsonPref('macfiles.secCollapsed', state.secCollapsed);
+    renderSidebar();
+  }
+  function toggleProjectCat(catId) {
+    state.catCollapsed[catId] = !state.catCollapsed[catId];
+    saveJsonPref('macfiles.catCollapsed', state.catCollapsed);
+    renderSidebar();
+  }
 
   function enabledAiTools() {
     if (!state.snap || !Array.isArray(state.snap.config.ai_tools)) return [];
@@ -1682,7 +2073,7 @@ svg { display: block; flex-shrink: 0; }
   };
 
   window.__macfilesOnState = (snap) => {
-    const first = !state.snap;
+    const first = state.panes.left.tabs.length === 0;
     const prevStates = new Map();
     if (state.snap && Array.isArray(state.snap.history)) {
       for (const r of state.snap.history) {
@@ -2029,17 +2420,45 @@ svg { display: block; flex-shrink: 0; }
 
   // ── Theme ──
   const mqlDark = window.matchMedia('(prefers-color-scheme: dark)');
-  mqlDark.addEventListener('change', applyTheme);
+  mqlDark.addEventListener('change', (ev) => {
+    if (state.snap && state.snap.config.theme.appearance === 'system') {
+      state.snap.system_dark = ev.matches;
+      applyTheme();
+    }
+  });
+
+  function setSurfaceTheme(surface) {
+    if (state.snap) {
+      state.snap.config.theme.surface = surface;
+      applyTheme();
+    }
+    postIpc({ cmd: 'set_surface', value: surface });
+  }
+
+  function setAppearanceTheme(appearance) {
+    if (state.snap) {
+      state.snap.config.theme.appearance = appearance;
+      applyTheme();
+    }
+    postIpc({ cmd: 'set_appearance', value: appearance });
+  }
 
   function applyTheme() {
     if (!state.snap) return;
     const th = state.snap.config.theme;
-    const tone = th.appearance === 'system' ? (mqlDark.matches ? 'dark' : 'light') : th.appearance;
+    const sysDark = typeof state.snap.system_dark === 'boolean' ? state.snap.system_dark : mqlDark.matches;
+    const tone = th.appearance === 'system' ? (sysDark ? 'dark' : 'light') : th.appearance;
     document.documentElement.dataset.tone = tone;
     document.documentElement.dataset.surface = th.surface;
     document.documentElement.style.setProperty('--u-op', String(th.opacity ?? 0.68));
-    document.querySelectorAll('#segSurface button').forEach((b) => b.classList.toggle('active', b.dataset.surface === th.surface));
-    document.querySelectorAll('#segTone button').forEach((b) => b.classList.toggle('active', b.dataset.tone === th.appearance));
+    document.querySelectorAll('#segSurface button, #stSegSurface button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.surface === th.surface);
+    });
+    document.querySelectorAll('#segTone button, #stSegTone button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.tone === th.appearance);
+    });
+    const opLbl = document.getElementById('stOpacityVal');
+    if (opLbl) opLbl.textContent = `${Math.round((th.opacity ?? 0.68) * 100)}%`;
   }
 
   // ── Render Orchestrator ──
@@ -2075,6 +2494,8 @@ svg { display: block; flex-shrink: 0; }
     const s = state.snap;
     const cfg = s.config;
     const activePath = panePath(state.activePane);
+    const pinnedSet = new Set((cfg.pinned || []).map((p) => p.replace(/\/+$/, '').toLowerCase()));
+    const isPinnedPath = (p) => pinnedSet.has((p || '').replace(/\/+$/, '').toLowerCase());
 
     // Bridge Status Card
     const hasOut = Boolean(cfg.outbound_folder);
@@ -2096,65 +2517,242 @@ svg { display: block; flex-shrink: 0; }
     document.getElementById('sbScanNow').onclick = () => postIpc({ cmd: 'scan_inbox_now' });
     document.getElementById('sbSyncAll').onclick = () => postIpc({ cmd: 'run_all_pipelines' });
 
-    const navItem = (label, path, pillHtml = '') => {
+    const sbItems = [];
+    const navItem = (label, path, pillHtml = '', meta = {}, extraCls = '') => {
+      const idx = sbItems.length;
+      sbItems.push({ label, path, ...meta });
       const act = activePath === path ? 'active' : '';
-      return `<div class="sb-row ${act}" data-sb-path="${esc(path)}" title="${esc(path)}">
+      const pinDot = meta.showPinDot && isPinnedPath(path)
+        ? `<span class="sb-pin-dot" title="Pinned"></span>`
+        : '';
+      return `<div class="sb-row ${act} ${extraCls}" data-sb-path="${esc(path)}" data-sb-idx="${idx}" title="${esc(path)}">
+        ${pinDot}
         <span class="sb-label">${esc(label)}</span>
         ${pillHtml}
         <span class="sb-lr">
           <button class="sb-lr-btn" data-open-l="${esc(path)}" title="Open in Left Pane">L</button>
           <button class="sb-lr-btn" data-open-r="${esc(path)}" title="Open in Right Pane">R</button>
+          <button class="sb-lr-btn more" data-sb-more="${idx}" title="Manage ${esc(label)}">⋯</button>
         </span>
       </div>`;
     };
 
+    const secHeader = (key, title, count, actionsHtml = '') => {
+      const collapsed = Boolean(state.secCollapsed[key]);
+      const chev = collapsed ? '▸' : '▾';
+      const cnt = typeof count === 'number' ? `<span class="sb-sec-count">${count}</span>` : '';
+      return `<div class="sb-sec-head">
+        <button class="sb-sec-toggle" data-sec-toggle="${esc(key)}" title="${collapsed ? 'Expand' : 'Collapse'} ${esc(title)}">
+          <span class="sb-sec-chev">${chev}</span>
+          <span>${esc(title)}</span>
+          ${cnt}
+        </button>
+        <span class="sb-sec-actions">${actionsHtml}</span>
+      </div>`;
+    };
+
+    const epLabels = cfg.endpoint_labels || {};
+    const endpointLabelFor = (p, fallback) => {
+      const norm = (p || '').replace(/\/+$/, '');
+      return (epLabels[norm] && epLabels[norm].trim()) ? epLabels[norm].trim() : fallback;
+    };
+
     let html = '';
-    html += `<div><div class="sb-sec-head"><span>Favorites</span></div><div class="sb-list">`;
-    for (const q of s.quick_places) html += navItem(q.name, q.path);
-    html += `</div></div>`;
 
-    const cloudList = Array.isArray(s.cloud_storages) ? s.cloud_storages : [];
-    html += `<div><div class="sb-sec-head"><span>Cloud Storage</span><span style="display:inline-flex;align-items:center;gap:4px;"><span class="pill cyan">${cloudList.length}</span><button class="btn sm icon-only ghost" id="sbAddCloud" title="Add Online / Cloud Storage (Google Drive, OneDrive, NAS, rclone…)">+</button></span></div><div class="sb-list">`;
-    if (cloudList.length === 0) {
-      html += `<div class="sb-row" id="sbAddCloudEmpty"><span class="sb-label">Add Online Storage…</span><span class="pill cyan">+ ADD</span></div>`;
-    } else {
-      for (const st of cloudList) {
-        const cls = providerPillClass(st.provider, st.is_custom);
-        const badgeText = st.badge || providerInfo(st.provider).badge;
-        const tag = `<span class="pill ${cls}" title="${esc(providerInfo(st.provider).label)}${st.is_custom ? ' · Custom' : ' · Auto-detected'}">${esc(badgeText)}</span>`;
-        html += navItem(st.name, st.path, tag);
+    // 1. Favorites (collapsible, user-manageable)
+    const favs = Array.isArray(s.favorites) ? s.favorites : (s.quick_places || []).map((q, i) => ({ id: 'q-' + i, name: q.name, path: q.path }));
+    html += `<div>${secHeader('favorites', 'Favorites', favs.length, `<button class="btn sm icon-only ghost" id="sbAddFav" title="Add Folder to Favorites">+</button>`)}`;
+    if (!state.secCollapsed.favorites) {
+      html += `<div class="sb-list">`;
+      if (favs.length === 0) {
+        html += `<button class="sb-sub-link" id="sbResetFav">Restore Default Favorites</button>`;
+      } else {
+        favs.forEach((f, idx) => {
+          html += navItem(f.name, f.path, '', { kind: 'favorite', id: f.id, index: idx, total: favs.length, showPinDot: true });
+        });
       }
+      html += `</div>`;
     }
-    html += `</div></div>`;
+    html += `</div>`;
 
-    html += `<div><div class="sb-sec-head"><span>Bridge Endpoints</span></div><div class="sb-list">`;
-    if (cfg.outbound_folder) {
-      html += navItem('Outbound Staging', cfg.outbound_folder, '<span class="pill ok">OUT</span>');
-    } else {
-      html += `<div class="sb-row" id="sbSetOutbound"><span class="sb-label">Set Outbound Folder…</span><span class="pill warn">SET</span></div>`;
+    // 2. Cloud Storage (collapsible, auto-detected + custom)
+    const cloudList = Array.isArray(s.cloud_storages) ? s.cloud_storages : [];
+    const hiddenCloudCount = Array.isArray(cfg.hidden_cloud_paths) ? cfg.hidden_cloud_paths.length : 0;
+    html += `<div>${secHeader('cloud', 'Cloud Storage', cloudList.length, `<button class="btn sm icon-only ghost" id="sbAddCloud" title="Add Online / Cloud Storage (Google Drive, OneDrive, NAS, rclone…)">+</button>`)}`;
+    if (!state.secCollapsed.cloud) {
+      html += `<div class="sb-list">`;
+      if (cloudList.length === 0) {
+        html += `<div class="sb-row" id="sbAddCloudEmpty"><span class="sb-label">Add Online Storage…</span><span class="pill cyan">+ ADD</span></div>`;
+      } else {
+        for (const st of cloudList) {
+          const cls = providerPillClass(st.provider, st.is_custom);
+          const badgeText = st.badge || providerInfo(st.provider).badge;
+          const tag = `<span class="pill ${cls}" title="${esc(providerInfo(st.provider).label)}${st.is_custom ? ' · Custom' : ' · Auto-detected'}">${esc(badgeText)}</span>`;
+          html += navItem(st.name, st.path, tag, { kind: 'cloud', storage: st, showPinDot: true });
+        }
+      }
+      if (hiddenCloudCount > 0) {
+        html += `<button class="sb-sub-link" id="sbUnhideCloud">Show ${hiddenCloudCount} hidden storage${hiddenCloudCount === 1 ? '' : 's'}</button>`;
+      }
+      html += `</div>`;
     }
-    for (const inf of cfg.inbound_folders) {
-      html += navItem(baseName(inf), inf, '<span class="pill info">IN</span>');
-    }
-    html += `</div></div>`;
+    html += `</div>`;
 
-    html += `<div><div class="sb-sec-head"><span>Projects</span><button class="btn sm icon-only ghost" id="sbNewProj" title="New Project">+</button></div><div class="sb-list">`;
-    if (cfg.projects_root) html += navItem('All Projects', cfg.projects_root);
-    for (const proj of s.projects) {
-      html += navItem(proj, cfg.projects_root.replace(/\/+$/, '') + '/' + proj);
+    // 3. Bridge Endpoints (collapsible, + button to add Inbound/Outbound, custom labels)
+    const epCount = (cfg.outbound_folder ? 1 : 0) + (cfg.inbound_folders ? cfg.inbound_folders.length : 0);
+    html += `<div>${secHeader('bridge', 'Bridge Endpoints', epCount, `<button class="btn sm icon-only ghost" id="sbAddEndpoint" title="Add Inbound Watch or Set Outbound Staging">+</button>`)}`;
+    if (!state.secCollapsed.bridge) {
+      html += `<div class="sb-list">`;
+      if (cfg.outbound_folder) {
+        const outLbl = endpointLabelFor(cfg.outbound_folder, 'Outbound Staging');
+        html += navItem(outLbl, cfg.outbound_folder, '<span class="pill ok">OUT</span>', { kind: 'outbound', showPinDot: true });
+      } else {
+        html += `<div class="sb-row" id="sbSetOutbound"><span class="sb-label">Set Outbound Folder…</span><span class="pill warn">SET</span></div>`;
+      }
+      for (const inf of cfg.inbound_folders) {
+        const inLbl = endpointLabelFor(inf, baseName(inf));
+        html += navItem(inLbl, inf, '<span class="pill info">IN</span>', { kind: 'inbound', showPinDot: true });
+      }
+      html += `</div>`;
     }
-    html += `</div></div>`;
+    html += `</div>`;
 
-    if (cfg.pinned.length > 0) {
-      html += `<div><div class="sb-sec-head"><span>Pinned</span></div><div class="sb-list">`;
-      for (const p of cfg.pinned) html += navItem(baseName(p), p);
-      html += `</div></div>`;
+    // 4. Projects (whole section collapsible + Parent Categories + linked & root projects + Archive)
+    const projRootClean = (cfg.projects_root || '').replace(/\/+$/, '');
+    const allItems = Array.isArray(s.project_items)
+      ? s.project_items
+      : (s.projects || []).map((n) => ({ id: 'root:' + n, name: n, path: projRootClean + '/' + n, category_id: '', default_subfolder: 'data', is_custom: false, archived: false, exists: true }));
+    const activeProjects = allItems.filter((p) => !p.archived);
+    const archivedProjects = allItems.filter((p) => p.archived);
+    const categories = Array.isArray(s.project_categories) ? s.project_categories : [];
+    const catIdSet = new Set(categories.map((c) => c.id));
+
+    const folderGroupSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13h6"/></svg>`;
+    const projActions = `
+      <button class="btn sm icon-only ghost" id="sbNewCat" title="New Parent Category">${folderGroupSvg}</button>
+      <button class="btn sm icon-only ghost" id="sbNewProj" title="Add or Link Project">+</button>
+    `;
+    html += `<div>${secHeader('projects', 'Projects', activeProjects.length, projActions)}`;
+    if (!state.secCollapsed.projects) {
+      html += `<div class="sb-list">`;
+      if (cfg.projects_root) {
+        html += navItem('All Projects', cfg.projects_root, '', { kind: 'projects_root' });
+      }
+
+      // Render each Parent Category as a collapsible group
+      categories.forEach((cat, cIdx) => {
+        const catProjs = activeProjects.filter((p) => p.category_id === cat.id);
+        const isCol = Boolean(state.catCollapsed[cat.id]);
+        const colCls = CAT_COLORS.some((c) => c.value === cat.color) ? cat.color : 'cyan';
+        html += `<div class="sb-cat-wrap">
+          <div class="sb-cat-head" data-cat-toggle="${esc(cat.id)}" data-cat-idx="${cIdx}" title="${esc(cat.name)} (${catProjs.length})">
+            <span class="sb-sec-chev">${isCol ? '▸' : '▾'}</span>
+            <span class="cat-dot ${colCls}"></span>
+            <span class="sb-cat-name">${esc(cat.name)}</span>
+            <span class="sb-sec-count">${catProjs.length}</span>
+            <span class="sb-cat-acts">
+              <button class="sb-lr-btn" data-cat-add="${esc(cat.id)}" title="Add Project to ${esc(cat.name)}">+</button>
+              <button class="sb-lr-btn more" data-cat-more="${cIdx}" title="Manage ${esc(cat.name)}">⋯</button>
+            </span>
+          </div>`;
+        if (!isCol) {
+          html += `<div class="sb-cat-children">`;
+          if (catProjs.length === 0) {
+            html += `<button class="sb-sub-link" data-cat-add="${esc(cat.id)}">+ Add project here…</button>`;
+          } else {
+            for (const proj of catProjs) {
+              const linkPill = proj.is_custom ? '<span class="pill" title="Linked external folder">LINK</span>' : '';
+              html += navItem(proj.name, proj.path, linkPill, { kind: 'project', project: proj, showPinDot: true });
+            }
+          }
+          html += `</div>`;
+        }
+        html += `</div>`;
+      });
+
+      // Uncategorized active projects
+      const uncatProjs = activeProjects.filter((p) => !p.category_id || !catIdSet.has(p.category_id));
+      if (uncatProjs.length > 0) {
+        if (categories.length > 0) {
+          html += `<div class="sb-uncat-lbl">Uncategorized</div>`;
+        }
+        for (const proj of uncatProjs) {
+          const linkPill = proj.is_custom ? '<span class="pill" title="Linked external folder">LINK</span>' : '';
+          html += navItem(proj.name, proj.path, linkPill, { kind: 'project', project: proj, showPinDot: true });
+        }
+      }
+
+      if (archivedProjects.length > 0) {
+        const arrow = state.showArchivedProjects ? '▾' : '▸';
+        html += `<button class="sb-archive-toggle" id="sbToggleArchive" title="Show/hide archived projects"><span>${arrow}</span><span>Archived (${archivedProjects.length})</span></button>`;
+        if (state.showArchivedProjects) {
+          for (const ap of archivedProjects) {
+            html += navItem(ap.name, ap.path, '<span class="pill">ARC</span>', { kind: 'archived_project', project: ap }, 'archived');
+          }
+        }
+      }
+      html += `</div>`;
     }
+    html += `</div>`;
+
+    // 5. Pinned (collapsible + pin active folder)
+    html += `<div>${secHeader('pinned', 'Pinned', cfg.pinned.length, `<button class="btn sm icon-only ghost" id="sbPinActive" title="Pin Active Pane Folder">+</button>`)}`;
+    if (!state.secCollapsed.pinned) {
+      html += `<div class="sb-list">`;
+      if (cfg.pinned.length === 0) {
+        html += `<div style="padding:3px 8px;font-size:11px;color:var(--muted-soft);">Click + or right-click any folder to pin</div>`;
+      } else {
+        cfg.pinned.forEach((p, idx) => {
+          html += navItem(baseName(p), p, '', { kind: 'pinned', index: idx, total: cfg.pinned.length });
+        });
+      }
+      html += `</div>`;
+    }
+    html += `</div>`;
 
     const sc = document.getElementById('sidebarScroll');
     sc.innerHTML = html;
+
+    sc.querySelectorAll('[data-sec-toggle]').forEach((b) => {
+      b.onclick = () => toggleSidebarSec(b.dataset.secToggle);
+    });
+    sc.querySelectorAll('[data-cat-toggle]').forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest('.sb-cat-acts')) return;
+        toggleProjectCat(el.dataset.catToggle);
+      };
+      el.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const cIdx = Number(el.dataset.catIdx);
+        const cat = categories[cIdx];
+        if (cat) openCategoryMenu(cat, cIdx, categories.length, e.clientX, e.clientY);
+      };
+    });
+    sc.querySelectorAll('[data-cat-add]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        promptProjectModal({ defaultCategoryId: b.dataset.catAdd });
+      };
+    });
+    sc.querySelectorAll('[data-cat-more]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const cIdx = Number(b.dataset.catMore);
+        const cat = categories[cIdx];
+        const r = b.getBoundingClientRect();
+        if (cat) openCategoryMenu(cat, cIdx, categories.length, r.right + 4, r.top);
+      };
+    });
+
     sc.querySelectorAll('[data-sb-path]').forEach((row) => {
       row.onclick = () => navigatePane(state.activePane, row.dataset.sbPath);
+      row.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const meta = sbItems[Number(row.dataset.sbIdx)];
+        if (meta) openSidebarMenu(meta, e.clientX, e.clientY);
+      };
     });
     sc.querySelectorAll('[data-open-l]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); state.activePane = 'left'; navigatePane('left', b.dataset.openL); };
@@ -2162,14 +2760,273 @@ svg { display: block; flex-shrink: 0; }
     sc.querySelectorAll('[data-open-r]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); state.activePane = 'right'; if (state.layout === 'single') state.layout = 'dual'; navigatePane('right', b.dataset.openR); };
     });
+    sc.querySelectorAll('[data-sb-more]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const meta = sbItems[Number(b.dataset.sbMore)];
+        const r = b.getBoundingClientRect();
+        if (meta) openSidebarMenu(meta, r.right + 4, r.top);
+      };
+    });
+
+    const addFavBtn = document.getElementById('sbAddFav');
+    if (addFavBtn) addFavBtn.onclick = async () => {
+      const p = await callIpc('choose_folder', { prompt: 'Choose folder to add to Favorites', default_path: activePath || s.home });
+      if (p) postIpc({ cmd: 'add_favorite', path: p, name: null });
+    };
+    const resetFavBtn = document.getElementById('sbResetFav');
+    if (resetFavBtn) resetFavBtn.onclick = () => postIpc({ cmd: 'reset_favorites' });
+
     const addCloudBtn = document.getElementById('sbAddCloud');
     if (addCloudBtn) addCloudBtn.onclick = () => promptAddCloudStorage();
     const addCloudEmpty = document.getElementById('sbAddCloudEmpty');
     if (addCloudEmpty) addCloudEmpty.onclick = () => promptAddCloudStorage();
+    const unhideBtn = document.getElementById('sbUnhideCloud');
+    if (unhideBtn) unhideBtn.onclick = () => postIpc({ cmd: 'unhide_all_cloud_storages' });
+
+    const addEpBtn = document.getElementById('sbAddEndpoint');
+    if (addEpBtn) addEpBtn.onclick = () => promptAddBridgeEndpoint();
     const setOut = document.getElementById('sbSetOutbound');
-    if (setOut) setOut.onclick = () => openSettings('folders');
+    if (setOut) setOut.onclick = () => promptAddBridgeEndpoint('outbound');
+
+    const newCatBtn = document.getElementById('sbNewCat');
+    if (newCatBtn) newCatBtn.onclick = () => promptCategoryModal();
     const np = document.getElementById('sbNewProj');
-    if (np) np.onclick = () => promptNewProject();
+    if (np) np.onclick = () => promptProjectModal();
+    const togArc = document.getElementById('sbToggleArchive');
+    if (togArc) togArc.onclick = () => { state.showArchivedProjects = !state.showArchivedProjects; renderSidebar(); };
+    const pinAct = document.getElementById('sbPinActive');
+    if (pinAct) pinAct.onclick = () => {
+      const cur = panePath(state.activePane);
+      if (cur) postIpc({ cmd: 'toggle_pin', path: cur });
+    };
+  }
+
+  function showCtxMenu(items, x, y) {
+    const menu = document.getElementById('ctxMenu');
+    menu.innerHTML = items.map((it, idx) => it.sep
+      ? '<div class="ctx-sep"></div>'
+      : `<button class="ctx-item ${it.danger ? 'danger' : ''}" data-cidx="${idx}"><span>${esc(it.label)}</span>${it.kbd ? `<span class="ctx-kbd">${esc(it.kbd)}</span>` : ''}</button>`
+    ).join('');
+    menu.classList.remove('hidden');
+    const mw = menu.offsetWidth || 232, mh = menu.offsetHeight || 260;
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 10)) + 'px';
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - mh - 10)) + 'px';
+    menu.querySelectorAll('[data-cidx]').forEach((b) => {
+      b.onclick = () => { menu.classList.add('hidden'); items[Number(b.dataset.cidx)].act(); };
+    });
+  }
+
+  function openCategoryMenu(cat, idx, total, x, y) {
+    const items = [
+      { label: `Add Project to "${cat.name}"…`, act: () => promptProjectModal({ defaultCategoryId: cat.id }) },
+      { label: 'Edit Category & Color…', act: () => promptCategoryModal(cat) },
+      ...(idx > 0 ? [{ label: 'Move Up', act: () => postIpc({ cmd: 'move_project_category', id: cat.id, delta: -1 }) }] : []),
+      ...(idx < total - 1 ? [{ label: 'Move Down', act: () => postIpc({ cmd: 'move_project_category', id: cat.id, delta: 1 }) }] : []),
+      { sep: true },
+      { label: 'Manage Projects in Settings…', act: () => openSettings('projects') },
+      { sep: true },
+      { label: 'Remove Category', danger: true, act: () => postIpc({ cmd: 'remove_project_category', id: cat.id }) },
+    ];
+    showCtxMenu(items, x, y);
+  }
+
+  function openSidebarMenu(meta, x, y) {
+    const s = state.snap;
+    const cfg = s.config;
+    const path = meta.path;
+    const normPath = (path || '').replace(/\/+$/, '').toLowerCase();
+    const isPinned = (cfg.pinned || []).some((p) => p.replace(/\/+$/, '').toLowerCase() === normPath);
+    const isFav = (s.favorites || []).some((f) => f.path.replace(/\/+$/, '').toLowerCase() === normPath);
+    const isInbound = (cfg.inbound_folders || []).some((p) => p.replace(/\/+$/, '').toLowerCase() === normPath);
+    const isOutbound = (cfg.outbound_folder || '').replace(/\/+$/, '').toLowerCase() === normPath;
+    const defAi = defaultAiTool();
+    const categories = Array.isArray(s.project_categories) ? s.project_categories : [];
+
+    const openInLeft = () => { state.activePane = 'left'; navigatePane('left', path); };
+    const openInRight = () => { state.activePane = 'right'; if (state.layout === 'single') state.layout = 'dual'; navigatePane('right', path); };
+
+    const items = [
+      { label: 'Open in Left Pane', act: openInLeft },
+      { label: 'Open in Right Pane', act: openInRight },
+      { sep: true },
+    ];
+
+    if (meta.kind === 'project') {
+      const proj = meta.project;
+      const projName = proj.name;
+      items.push(
+        { label: isPinned ? 'Unpin Project' : 'Pin Project', act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        ...(!isFav ? [{ label: 'Add to Favorites', act: () => postIpc({ cmd: 'add_favorite', path, name: projName }) }] : []),
+        ...(proj.is_custom
+          ? [{ label: 'Edit Linked Project…', act: () => promptProjectModal({ existing: proj }) }]
+          : [{ label: 'Rename Project…', act: async () => {
+              const nn = await openPrompt({ title: 'Rename Project', label: `Rename "${projName}"`, initial: projName, okLabel: 'Rename' });
+              if (nn && nn !== projName) {
+                postIpc({ cmd: 'rename_project', name: projName, new_name: nn });
+                const newFull = (cfg.projects_root || '').replace(/\/+$/, '') + '/' + nn;
+                for (const pid of ['left', 'right']) {
+                  if (panePath(pid).replace(/\/+$/, '').toLowerCase() === normPath) navigatePane(pid, newFull);
+                }
+              }
+            }}]),
+        { label: 'Assign Parent Category…', act: () => promptAssignCategory(proj) },
+        { label: 'Archive Project', act: () => {
+          if (proj.is_custom) {
+            postIpc({ cmd: 'toggle_custom_project_archive', id: proj.id, archived: true });
+          } else {
+            postIpc({ cmd: 'archive_project', name: projName });
+            for (const pid of ['left', 'right']) {
+              if (panePath(pid).replace(/\/+$/, '').toLowerCase().startsWith(normPath)) {
+                navigatePane(pid, cfg.projects_root || s.home);
+              }
+            }
+          }
+        }},
+        { sep: true },
+        { label: `Open in ${defAi.name}`, act: () => postIpc({ cmd: 'launch_ai_tool', dir: path, tool_id: defAi.id }) },
+        { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir: path }) },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { sep: true },
+        ...(proj.is_custom
+          ? [{ label: 'Unlink from MacFiles', danger: true, act: () => postIpc({ cmd: 'remove_custom_project', id: proj.id }) }]
+          : [{ label: 'Move Project to Trash…', danger: true, act: async () => {
+              const ok = await openConfirm({
+                title: `Move "${projName}" to Trash?`,
+                message: `This moves the folder "${path}" to macOS Trash (you can still recover it from Trash).`,
+                okLabel: 'Move to Trash',
+                danger: true,
+              });
+              if (ok) {
+                postIpc({ cmd: 'trash_project', name: projName, archived: false });
+                for (const pid of ['left', 'right']) {
+                  if (panePath(pid).replace(/\/+$/, '').toLowerCase().startsWith(normPath)) {
+                    navigatePane(pid, cfg.projects_root || s.home);
+                  }
+                }
+              }
+            }}]),
+      );
+    } else if (meta.kind === 'archived_project') {
+      const proj = meta.project;
+      const projName = proj.name;
+      items.push(
+        { label: 'Restore from Archive', act: () => {
+          if (proj.is_custom) postIpc({ cmd: 'toggle_custom_project_archive', id: proj.id, archived: false });
+          else postIpc({ cmd: 'unarchive_project', name: projName });
+        }},
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { sep: true },
+        ...(proj.is_custom
+          ? [{ label: 'Unlink from MacFiles', danger: true, act: () => postIpc({ cmd: 'remove_custom_project', id: proj.id }) }]
+          : [{ label: 'Move to Trash…', danger: true, act: async () => {
+              const ok = await openConfirm({
+                title: `Move archived "${projName}" to Trash?`,
+                message: `This moves "${path}" to macOS Trash.`,
+                okLabel: 'Move to Trash',
+                danger: true,
+              });
+              if (ok) postIpc({ cmd: 'trash_project', name: projName, archived: true });
+            }}]),
+      );
+    } else if (meta.kind === 'cloud') {
+      const st = meta.storage;
+      items.push(
+        { label: isPinned ? 'Unpin' : 'Pin to Sidebar', act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        ...(!isFav ? [{ label: 'Add to Favorites', act: () => postIpc({ cmd: 'add_favorite', path, name: st.name }) }] : []),
+        { sep: true },
+        ...(!isOutbound ? [{ label: 'Use as Outbound Staging', act: () => postIpc({ cmd: 'set_outbound_folder', path }) }] : []),
+        { label: isInbound ? 'Stop Watching Inbound' : 'Watch as Inbound Folder', act: () => postIpc({ cmd: 'toggle_inbound_folder', path, watch: !isInbound }) },
+        { sep: true },
+        ...(st.is_custom
+          ? [
+              { label: 'Edit Storage…', act: () => promptAddCloudStorage(st) },
+              { label: 'Remove Storage', danger: true, act: () => postIpc({ cmd: 'remove_custom_cloud_storage', id: st.id }) },
+            ]
+          : [
+              { label: 'Hide from Sidebar', act: () => postIpc({ cmd: 'hide_cloud_storage', path }) },
+            ]),
+        { sep: true },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir: path }) },
+      );
+    } else if (meta.kind === 'favorite') {
+      items.push(
+        { label: isPinned ? 'Unpin' : 'Pin', act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        { label: 'Rename Favorite…', act: async () => {
+          const nn = await openPrompt({ title: 'Rename Favorite', label: 'Display label in sidebar (folder on disk is unchanged)', initial: meta.label, okLabel: 'Rename' });
+          if (nn && nn !== meta.label) postIpc({ cmd: 'rename_favorite', id: meta.id, name: nn });
+        }},
+        ...(meta.index > 0 ? [{ label: 'Move Up', act: () => postIpc({ cmd: 'move_favorite', id: meta.id, delta: -1 }) }] : []),
+        ...(meta.index < meta.total - 1 ? [{ label: 'Move Down', act: () => postIpc({ cmd: 'move_favorite', id: meta.id, delta: 1 }) }] : []),
+        { sep: true },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir: path }) },
+        { label: `Open in ${defAi.name}`, act: () => postIpc({ cmd: 'launch_ai_tool', dir: path, tool_id: defAi.id }) },
+        { sep: true },
+        { label: 'Remove from Favorites', danger: true, act: () => postIpc({ cmd: 'remove_favorite', id: meta.id }) },
+        { label: 'Restore Default Favorites', act: () => postIpc({ cmd: 'reset_favorites' }) },
+      );
+    } else if (meta.kind === 'pinned') {
+      items.push(
+        { label: 'Unpin', danger: true, act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        ...(meta.index > 0 ? [{ label: 'Move Up', act: () => postIpc({ cmd: 'move_pinned', path, delta: -1 }) }] : []),
+        ...(meta.index < meta.total - 1 ? [{ label: 'Move Down', act: () => postIpc({ cmd: 'move_pinned', path, delta: 1 }) }] : []),
+        ...(!isFav ? [{ label: 'Add to Favorites', act: () => postIpc({ cmd: 'add_favorite', path, name: meta.label }) }] : []),
+        { sep: true },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { label: 'Open in Terminal', act: () => postIpc({ cmd: 'open_terminal', dir: path }) },
+        { label: `Open in ${defAi.name}`, act: () => postIpc({ cmd: 'launch_ai_tool', dir: path, tool_id: defAi.id }) },
+      );
+    } else if (meta.kind === 'outbound') {
+      items.push(
+        { label: 'Rename Endpoint Label…', act: async () => {
+          const nn = await openPrompt({ title: 'Rename Bridge Endpoint', label: 'Display label in sidebar (leave blank to reset)', initial: meta.label, okLabel: 'Save' });
+          if (nn !== null) postIpc({ cmd: 'set_endpoint_label', path, label: nn });
+        }},
+        { label: 'Change Outbound Folder…', act: () => promptAddBridgeEndpoint('outbound') },
+        { label: isPinned ? 'Unpin' : 'Pin', act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        ...(!isFav ? [{ label: 'Add to Favorites', act: () => postIpc({ cmd: 'add_favorite', path, name: meta.label }) }] : []),
+        { sep: true },
+        { label: 'Open Bridge Settings…', act: () => openSettings('folders') },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { sep: true },
+        { label: 'Clear Outbound Folder', danger: true, act: () => postIpc({ cmd: 'clear_outbound_folder' }) },
+      );
+    } else if (meta.kind === 'inbound') {
+      items.push(
+        { label: 'Rename Endpoint Label…', act: async () => {
+          const nn = await openPrompt({ title: 'Rename Bridge Endpoint', label: 'Display label in sidebar (e.g. GDrive Inbox)', initial: meta.label, okLabel: 'Save' });
+          if (nn !== null) postIpc({ cmd: 'set_endpoint_label', path, label: nn });
+        }},
+        { label: 'Scan Inbox Now', act: () => postIpc({ cmd: 'scan_inbox_now' }) },
+        { label: isPinned ? 'Unpin' : 'Pin', act: () => postIpc({ cmd: 'toggle_pin', path }) },
+        ...(!isFav ? [{ label: 'Add to Favorites', act: () => postIpc({ cmd: 'add_favorite', path, name: meta.label }) }] : []),
+        { sep: true },
+        { label: 'Open Bridge Settings…', act: () => openSettings('folders') },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+        { sep: true },
+        { label: 'Stop Watching Folder', danger: true, act: () => postIpc({ cmd: 'toggle_inbound_folder', path, watch: false }) },
+      );
+    } else {
+      items.push(
+        { label: 'Add or Link Project…', act: () => promptProjectModal() },
+        { label: 'New Parent Category…', act: () => promptCategoryModal() },
+        { label: 'Configure Projects in Settings…', act: () => openSettings('projects') },
+        { sep: true },
+        { label: 'Reveal in Finder', act: () => postIpc({ cmd: 'reveal_in_finder', path }) },
+        { label: 'Copy Path', act: () => { postIpc({ cmd: 'copy_text', text: path }); showToast('Copied path'); } },
+      );
+    }
+
+    showCtxMenu(items, x, y);
   }
 
   function renderDiffBanner() {
@@ -2222,18 +3079,71 @@ svg { display: block; flex-shrink: 0; }
       </button>`;
     }).join('');
 
-    // Breadcrumbs
+    // Smart Breadcrumbs (collapses long prefixes while keeping ALL ancestors & subfolders 1 click away)
     let addrHtml = '';
+    let collapsedAncestors = [];
     if (p.editingAddress) {
       addrHtml = `<input class="pane-addr-input" data-addr-in="${paneId}" value="${esc(cur)}" spellcheck="false">`;
     } else {
+      const homeNorm = (state.snap && state.snap.home || '').replace(/\/+$/, '');
       const parts = (cur || '/').split('/').filter(Boolean);
-      const segs = [{ name: '/', path: '/' }];
+      const fullSegs = [{ name: '/', path: '/' }];
       let acc = '';
-      for (const seg of parts) { acc += '/' + seg; segs.push({ name: seg, path: acc }); }
-      addrHtml = `<div class="crumbs-inner" data-crumbs="${paneId}">` + segs.map((s, i) =>
-        `${i > 0 ? '<span class="crumb-sep">›</span>' : ''}<button class="crumb-btn ${i === segs.length - 1 ? 'last' : ''}" data-crumb="${esc(s.path)}">${esc(s.name)}</button>`
-      ).join('') + `</div>`;
+      for (const seg of parts) { acc += '/' + seg; fullSegs.push({ name: seg, path: acc }); }
+
+      // Determine smart compact display root (Cloud Storage root or Home `~`)
+      let displaySegs = fullSegs;
+      let prefixAncestors = [];
+      const curNorm = (cur || '/').replace(/\/+$/, '') || '/';
+      if (cloudMatch && cloudMatch.path) {
+        const cp = cloudMatch.path.replace(/\/+$/, '');
+        if (curNorm.toLowerCase() === cp.toLowerCase() || curNorm.toLowerCase().startsWith(cp.toLowerCase() + '/')) {
+          const cpIdx = fullSegs.findIndex((s) => s.path.toLowerCase() === cp.toLowerCase());
+          if (cpIdx > 0) {
+            prefixAncestors = fullSegs.slice(0, cpIdx);
+            displaySegs = [
+              { name: cloudMatch.name || baseName(cp), path: fullSegs[cpIdx].path, isRootChip: true },
+              ...fullSegs.slice(cpIdx + 1),
+            ];
+          }
+        }
+      } else if (homeNorm && (curNorm === homeNorm || curNorm.startsWith(homeNorm + '/'))) {
+        const hIdx = fullSegs.findIndex((s) => s.path === homeNorm);
+        if (hIdx > 0) {
+          prefixAncestors = fullSegs.slice(0, hIdx);
+          displaySegs = [
+            { name: '~', path: homeNorm, isRootChip: true },
+            ...fullSegs.slice(hIdx + 1),
+          ];
+        }
+      }
+
+      // If still deeper than 4 visible segments, keep the root chip + last 3 deep folders visible and put intermediate ones in `…`
+      const maxVisible = 4;
+      let visibleSegs = displaySegs;
+      if (displaySegs.length > maxVisible) {
+        const head = displaySegs[0];
+        const mid = displaySegs.slice(1, displaySegs.length - (maxVisible - 1));
+        const tail = displaySegs.slice(displaySegs.length - (maxVisible - 1));
+        collapsedAncestors = [...prefixAncestors, head, ...mid];
+        visibleSegs = tail;
+      } else {
+        collapsedAncestors = prefixAncestors;
+      }
+
+      const chevSvg = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>`;
+      const overflowBtn = collapsedAncestors.length > 0
+        ? `<button class="crumb-ellipsis" data-crumb-overflow="${paneId}" title="Show full parent path (${collapsedAncestors.length} ancestor${collapsedAncestors.length === 1 ? '' : 's'})">…</button>`
+        : '';
+
+      addrHtml = `<div class="crumbs-inner" data-crumbs="${paneId}">${overflowBtn}` + visibleSegs.map((s, i) => {
+        const isLast = i === visibleSegs.length - 1;
+        const cls = `crumb-btn${isLast ? ' last' : ''}${s.isRootChip ? ' root-chip' : ''}`;
+        const chevTitle = isLast
+          ? `Browse subfolders inside ${s.name}`
+          : `Browse subfolders of ${s.name}`;
+        return `<button class="${cls}" data-crumb="${esc(s.path)}" title="${esc(s.path)}">${esc(s.name)}</button><button class="crumb-chev" data-crumb-dir="${esc(s.path)}" title="${esc(chevTitle)}">${chevSvg}</button>`;
+      }).join('') + `</div>`;
     }
 
     // List rows
@@ -2395,10 +3305,38 @@ svg { display: block; flex-shrink: 0; }
         }
       };
     } else {
-      cbox.onclick = () => { p.editingAddress = true; renderPane(paneId); };
+      cbox.onclick = () => { closeCrumbPopover(); p.editingAddress = true; renderPane(paneId); };
+      const crumbsEl = el.querySelector(`[data-crumbs="${paneId}"]`);
+      if (crumbsEl) {
+        // Always keep the deepest segments scrolled into view
+        crumbsEl.scrollLeft = crumbsEl.scrollWidth;
+        crumbsEl.addEventListener('wheel', (e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            crumbsEl.scrollLeft += e.deltaY;
+            e.preventDefault();
+          }
+        }, { passive: false });
+      }
       el.querySelectorAll('[data-crumb]').forEach((b) => {
-        b.onclick = (e) => { e.stopPropagation(); navigatePane(paneId, b.dataset.crumb); };
+        b.onclick = (e) => {
+          e.stopPropagation();
+          closeCrumbPopover();
+          navigatePane(paneId, b.dataset.crumb);
+        };
       });
+      el.querySelectorAll('[data-crumb-dir]').forEach((b) => {
+        b.onclick = (e) => {
+          e.stopPropagation();
+          openCrumbPopover(b, paneId, b.dataset.crumbDir);
+        };
+      });
+      const ovBtn = el.querySelector(`[data-crumb-overflow="${paneId}"]`);
+      if (ovBtn) {
+        ovBtn.onclick = (e) => {
+          e.stopPropagation();
+          openCrumbAncestorsPopover(ovBtn, paneId, collapsedAncestors);
+        };
+      }
     }
 
     // Filter
@@ -3132,6 +4070,27 @@ svg { display: block; flex-shrink: 0; }
     });
   }
 
+  function openConfirm({ title, message, okLabel = 'Confirm', danger = false }) {
+    return new Promise((resolve) => {
+      const wrap = document.getElementById('promptModal');
+      wrap.innerHTML = `<div class="modal sm" role="dialog">
+        <div class="modal-head"><h2>${esc(title)}</h2><button class="btn sm icon-only ghost" id="cfClose">×</button></div>
+        <div class="modal-body">
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.5;">${esc(message)}</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="cfCancel">Cancel</button>
+          <button class="btn ${danger ? 'danger' : 'primary'}" id="cfOk">${esc(okLabel)}</button>
+        </div>
+      </div>`;
+      wrap.classList.remove('hidden');
+      const done = (v) => { wrap.classList.add('hidden'); wrap.innerHTML = ''; resolve(v); };
+      document.getElementById('cfClose').onclick = () => done(false);
+      document.getElementById('cfCancel').onclick = () => done(false);
+      document.getElementById('cfOk').onclick = () => done(true);
+    });
+  }
+
   async function promptNewFolder() {
     const name = await openPrompt({ title: 'New Folder', label: `Create inside ${baseName(panePath(state.activePane))}`, placeholder: 'Folder name', okLabel: 'Create' });
     if (!name) return;
@@ -3153,24 +4112,309 @@ svg { display: block; flex-shrink: 0; }
     } catch (err) { showToast(err.message, 'error'); return null; }
   }
 
-  function promptAddCloudStorage() {
-    const provOpts = CLOUD_PROVIDERS.map((p) => `<option value="${esc(p.value)}">${esc(p.label)} (${esc(p.badge)})</option>`).join('');
+  function promptCategoryModal(existing = null) {
+    const isEdit = Boolean(existing && existing.id);
+    const curColor = (existing && existing.color) || 'cyan';
     const wrap = document.getElementById('promptModal');
-    let pickedPath = '';
+    const colorOpts = CAT_COLORS.map((c) => `<option value="${c.value}" ${c.value === curColor ? 'selected' : ''}>${c.label}</option>`).join('');
     wrap.innerHTML = `<div class="modal sm" role="dialog">
-      <div class="modal-head"><h2>Add Online / Cloud Storage</h2><button class="btn sm icon-only ghost" id="acClose">×</button></div>
+      <div class="modal-head"><h2>${isEdit ? 'Edit Parent Category' : 'New Parent Category'}</h2><button class="btn sm icon-only ghost" id="catClose">×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Category Name</label>
+          <input class="input-sm" id="catName" value="${esc(existing ? existing.name : '')}" placeholder="e.g. Client Work, MacSuites, Server Ops, Finance">
+        </div>
+        <div class="field">
+          <label>Accent Color</label>
+          <select class="select-sm" id="catColor">${colorOpts}</select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="catCancel">Cancel</button>
+        <button class="btn primary" id="catSave">${isEdit ? 'Save Category' : 'Create Category'}</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+    const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+    const nameEl = document.getElementById('catName');
+    const colorEl = document.getElementById('catColor');
+    nameEl.focus(); nameEl.select();
+    const submit = () => {
+      const name = nameEl.value.trim();
+      if (!name) { showToast('Enter a category name', 'error'); return; }
+      const color = colorEl.value;
+      close();
+      if (isEdit) postIpc({ cmd: 'update_project_category', id: existing.id, name, color });
+      else postIpc({ cmd: 'add_project_category', name, color });
+    };
+    document.getElementById('catClose').onclick = close;
+    document.getElementById('catCancel').onclick = close;
+    document.getElementById('catSave').onclick = submit;
+    nameEl.onkeydown = (e) => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') close(); };
+  }
+
+  function promptAssignCategory(proj) {
+    const cats = Array.isArray(state.snap.project_categories) ? state.snap.project_categories : [];
+    const curCat = proj.category_id || '';
+    const catOpts = `<option value="">Uncategorized</option>` + cats.map((c) =>
+      `<option value="${esc(c.id)}" ${c.id === curCat ? 'selected' : ''}>${esc(c.name)}</option>`
+    ).join('');
+    const wrap = document.getElementById('promptModal');
+    wrap.innerHTML = `<div class="modal sm" role="dialog">
+      <div class="modal-head"><h2>Parent Category — ${esc(proj.name)}</h2><button class="btn sm icon-only ghost" id="acgClose">×</button></div>
+      <div class="modal-body">
+        <div class="field">
+          <label>Parent Category</label>
+          <select class="select-sm" id="acgSel">${catOpts}</select>
+          <div class="hint">Group related projects together in a collapsible sidebar category without moving folders on disk.</div>
+        </div>
+        <button class="btn sm" id="acgNewCat" style="width:fit-content;">+ Create New Category…</button>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="acgCancel">Cancel</button>
+        <button class="btn primary" id="acgSave">Save</button>
+      </div>
+    </div>`;
+    wrap.classList.remove('hidden');
+    const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+    document.getElementById('acgClose').onclick = close;
+    document.getElementById('acgCancel').onclick = close;
+    document.getElementById('acgNewCat').onclick = () => { close(); promptCategoryModal(); };
+    document.getElementById('acgSave').onclick = () => {
+      const category_id = document.getElementById('acgSel').value;
+      close();
+      postIpc({
+        cmd: 'set_project_category',
+        project_id: proj.id,
+        is_custom: Boolean(proj.is_custom),
+        project_name: proj.name,
+        category_id,
+      });
+    };
+  }
+
+  function promptProjectModal(opts = {}) {
+    const existing = opts.existing || null;
+    const isEdit = Boolean(existing && existing.is_custom);
+    const cats = Array.isArray(state.snap.project_categories) ? state.snap.project_categories : [];
+    const initCat = existing ? (existing.category_id || '') : (opts.defaultCategoryId || '');
+    const wrap = document.getElementById('promptModal');
+    let mode = isEdit ? 'link' : 'link';
+    let pickedPath = existing ? (existing.path || '') : '';
+    let draftName = existing ? (existing.name || '') : '';
+    let draftCat = initCat;
+    let draftSub = existing ? (existing.default_subfolder ?? 'data') : 'data';
+
+    const renderBody = () => {
+      const catOpts = `<option value="">Uncategorized</option>` + cats.map((c) =>
+        `<option value="${esc(c.id)}" ${c.id === draftCat ? 'selected' : ''}>${esc(c.name)}</option>`
+      ).join('');
+      const rootHint = state.snap.config.projects_root || '~/Projects';
+
+      wrap.innerHTML = `<div class="modal sm" role="dialog">
+        <div class="modal-head"><h2>${isEdit ? 'Edit Linked Project' : 'Add Project'}</h2><button class="btn sm icon-only ghost" id="pmpClose">×</button></div>
+        <div class="modal-body">
+          ${!isEdit ? `
+            <div class="seg" id="pmpMode" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
+              <button data-pmp-mode="link" class="${mode === 'link' ? 'active' : ''}" style="justify-content:center;">Link Existing Folder</button>
+              <button data-pmp-mode="create" class="${mode === 'create' ? 'active' : ''}" style="justify-content:center;">Create New Folder</button>
+            </div>
+          ` : ''}
+          ${mode === 'link' ? `
+            <div class="field">
+              <label>Project Folder (anywhere on Mac or Cloud)</label>
+              <div class="path-row">
+                <code class="path-code" id="pmpPathCode">${esc(pickedPath || '(Choose existing repo, workspace, or folder)')}</code>
+                <button class="btn sm" id="pmpPick">Choose…</button>
+              </div>
+              <div class="hint">Links an existing folder as a MacFiles Project without moving it. Works with Inbox routing, AI launcher, and Archive.</div>
+            </div>
+          ` : `
+            <div class="hint">Creates a new project folder inside <code>${esc(rootHint)}</code>.</div>
+          `}
+          <div class="field">
+            <label>Project Name</label>
+            <input class="input-sm" id="pmpName" value="${esc(draftName)}" placeholder="${mode === 'link' ? 'e.g. MacFiles, Client ERP' : 'e.g. Q4-Reconciliation'}">
+          </div>
+          <div class="${mode === 'link' ? 'grid-2' : 'field'}">
+            <div class="field">
+              <label>Parent Category</label>
+              <select class="select-sm" id="pmpCat">${catOpts}</select>
+            </div>
+            ${mode === 'link' ? `
+              <div class="field">
+                <label>Default Inbox Subfolder</label>
+                <input class="input-sm mono" id="pmpSub" value="${esc(draftSub)}" placeholder="data (or blank)">
+              </div>
+            ` : ''}
+          </div>
+          <div class="card-row" style="justify-content:space-between;">
+            <button class="link-btn" id="pmpNewCat">+ New Parent Category…</button>
+            <button class="link-btn" id="pmpOpenSettings">Manage all in Settings →</button>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="pmpCancel">Cancel</button>
+          <button class="btn primary" id="pmpSave">${isEdit ? 'Save Project' : (mode === 'link' ? 'Link Project' : 'Create Project')}</button>
+        </div>
+      </div>`;
+      wrap.classList.remove('hidden');
+
+      const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+      const syncFields = () => {
+        const n = document.getElementById('pmpName'); if (n) draftName = n.value;
+        const c = document.getElementById('pmpCat'); if (c) draftCat = c.value;
+        const s = document.getElementById('pmpSub'); if (s) draftSub = s.value;
+      };
+
+      wrap.querySelectorAll('[data-pmp-mode]').forEach((b) => {
+        b.onclick = () => { syncFields(); mode = b.dataset.pmpMode; renderBody(); };
+      });
+      const pickBtn = document.getElementById('pmpPick');
+      if (pickBtn) {
+        pickBtn.onclick = async () => {
+          syncFields();
+          const p = await callIpc('choose_folder', { prompt: 'Choose Project folder', default_path: pickedPath || panePath(state.activePane) || state.snap.home });
+          if (p) {
+            pickedPath = p;
+            if (!draftName.trim()) draftName = baseName(p);
+            renderBody();
+          }
+        };
+      }
+      document.getElementById('pmpNewCat').onclick = () => { close(); promptCategoryModal(); };
+      document.getElementById('pmpOpenSettings').onclick = () => { close(); openSettings('projects'); };
+      document.getElementById('pmpClose').onclick = close;
+      document.getElementById('pmpCancel').onclick = close;
+      document.getElementById('pmpSave').onclick = () => {
+        syncFields();
+        const name = draftName.trim();
+        if (mode === 'link') {
+          if (!pickedPath) { showToast('Choose a project folder first', 'error'); return; }
+          close();
+          if (isEdit) {
+            postIpc({ cmd: 'update_custom_project', id: existing.id, name: name || baseName(pickedPath), path: pickedPath, category_id: draftCat, default_subfolder: draftSub });
+          } else {
+            postIpc({ cmd: 'add_custom_project', name: name || baseName(pickedPath), path: pickedPath, category_id: draftCat, default_subfolder: draftSub });
+          }
+        } else {
+          if (!name) { showToast('Enter a project name', 'error'); return; }
+          close();
+          postIpc({ cmd: 'create_root_project', name, category_id: draftCat || null });
+        }
+      };
+    };
+    renderBody();
+  }
+
+  function promptAddBridgeEndpoint(defaultKind = 'inbound') {
+    const wrap = document.getElementById('promptModal');
+    const clouds = Array.isArray(state.snap.cloud_storages) ? state.snap.cloud_storages : [];
+    let kind = defaultKind; // 'inbound' | 'outbound'
+    let pickedPath = kind === 'outbound' ? (state.snap.config.outbound_folder || '') : '';
+    let label = '';
+
+    const renderBody = () => {
+      wrap.innerHTML = `<div class="modal sm" role="dialog">
+        <div class="modal-head"><h2>Configure Bridge Endpoint</h2><button class="btn sm icon-only ghost" id="beClose">×</button></div>
+        <div class="modal-body">
+          <div class="seg" style="width:100%;display:grid;grid-template-columns:1fr 1fr;">
+            <button data-be-kind="inbound" class="${kind === 'inbound' ? 'active' : ''}" style="justify-content:center;">Watch Inbound Folder (IN)</button>
+            <button data-be-kind="outbound" class="${kind === 'outbound' ? 'active' : ''}" style="justify-content:center;">Outbound Staging (OUT)</button>
+          </div>
+          <div class="field">
+            <label>${kind === 'inbound' ? 'Inbound Folder to Watch (Windows → Cloud → Mac)' : 'Outbound Cloud Staging Folder (Mac → Cloud → Windows → Server)'}</label>
+            <div class="path-row">
+              <code class="path-code">${esc(pickedPath || '(Choose folder or pick a Cloud Storage below)')}</code>
+              <button class="btn sm" id="bePick">Choose…</button>
+            </div>
+          </div>
+          ${clouds.length > 0 ? `
+            <div class="field">
+              <label>Quick-Pick from Cloud Storage</label>
+              <div class="chip-row">
+                ${clouds.slice(0, 6).map((c) => {
+                  const target = kind === 'outbound' ? c.path + '/Outbound' : c.path;
+                  return `<button class="btn sm" data-be-chip="${esc(target)}" data-be-name="${esc(c.name)}">${esc(c.badge)}: ${esc(c.name)}${kind === 'outbound' ? '/Outbound' : ''}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+          <div class="field">
+            <label>Custom Sidebar Label (optional)</label>
+            <input class="input-sm" id="beLabel" value="${esc(label)}" placeholder="${kind === 'inbound' ? 'e.g. GDrive Inbox, SharePoint Exports' : 'e.g. SharePoint Outbound, GDrive Deploy'}">
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" id="beCancel">Cancel</button>
+          <button class="btn primary" id="beSave">${kind === 'inbound' ? 'Add Inbound Watch' : 'Set Outbound Staging'}</button>
+        </div>
+      </div>`;
+      wrap.classList.remove('hidden');
+
+      const close = () => { wrap.classList.add('hidden'); wrap.innerHTML = ''; };
+      const syncLbl = () => { const el = document.getElementById('beLabel'); if (el) label = el.value; };
+      wrap.querySelectorAll('[data-be-kind]').forEach((b) => {
+        b.onclick = () => {
+          syncLbl();
+          kind = b.dataset.beKind;
+          pickedPath = kind === 'outbound' ? (state.snap.config.outbound_folder || '') : '';
+          renderBody();
+        };
+      });
+      wrap.querySelectorAll('[data-be-chip]').forEach((b) => {
+        b.onclick = () => {
+          syncLbl();
+          pickedPath = b.dataset.beChip;
+          if (!label.trim()) label = kind === 'outbound' ? `${b.dataset.beName} Outbound` : `${b.dataset.beName} Inbox`;
+          renderBody();
+        };
+      });
+      document.getElementById('bePick').onclick = async () => {
+        syncLbl();
+        const p = await callIpc('choose_folder', { prompt: kind === 'inbound' ? 'Choose Inbound folder to watch' : 'Choose Outbound staging folder', default_path: pickedPath || state.snap.home });
+        if (p) { pickedPath = p; renderBody(); }
+      };
+      document.getElementById('beClose').onclick = close;
+      document.getElementById('beCancel').onclick = close;
+      document.getElementById('beSave').onclick = () => {
+        syncLbl();
+        if (!pickedPath.trim()) { showToast('Choose a folder path first', 'error'); return; }
+        const cleanLbl = label.trim();
+        close();
+        if (kind === 'outbound') {
+          postIpc({ cmd: 'set_outbound_folder', path: pickedPath });
+        } else {
+          postIpc({ cmd: 'toggle_inbound_folder', path: pickedPath, watch: true });
+        }
+        if (cleanLbl) {
+          postIpc({ cmd: 'set_endpoint_label', path: pickedPath, label: cleanLbl });
+        }
+      };
+    };
+    renderBody();
+  }
+
+  function promptAddCloudStorage(existing = null) {
+    const isEdit = Boolean(existing && existing.id);
+    const curProv = existing ? existing.provider : 'google_drive';
+    const provOpts = CLOUD_PROVIDERS.map((p) => `<option value="${esc(p.value)}" ${p.value === curProv ? 'selected' : ''}>${esc(p.label)} (${esc(p.badge)})</option>`).join('');
+    const wrap = document.getElementById('promptModal');
+    let pickedPath = existing ? (existing.path || '') : '';
+    wrap.innerHTML = `<div class="modal sm" role="dialog">
+      <div class="modal-head"><h2>${isEdit ? 'Edit Online / Cloud Storage' : 'Add Online / Cloud Storage'}</h2><button class="btn sm icon-only ghost" id="acClose">×</button></div>
       <div class="modal-body">
         <div class="field">
           <label>Synced / Mounted Folder</label>
           <div class="path-row">
-            <code class="path-code" id="acPathCode">(Choose a Google Drive, SharePoint, Dropbox, NAS, or rclone folder)</code>
+            <code class="path-code" id="acPathCode">${esc(pickedPath || '(Choose a Google Drive, SharePoint, Dropbox, NAS, or rclone folder)')}</code>
             <button class="btn sm" id="acPick">Choose…</button>
           </div>
           <div class="hint">Any local sync folder, macOS CloudStorage drive, or mounted volume works seamlessly with live sync status and transfers.</div>
         </div>
         <div class="field">
           <label>Display Name</label>
-          <input class="input-sm" id="acName" placeholder="e.g. Google Drive — Work, Team Shared Drive, Office NAS">
+          <input class="input-sm" id="acName" value="${esc(existing ? existing.name : '')}" placeholder="e.g. Google Drive — Work, Team Shared Drive, Office NAS">
         </div>
         <div class="grid-2">
           <div class="field">
@@ -3179,16 +4423,16 @@ svg { display: block; flex-shrink: 0; }
           </div>
           <div class="field">
             <label>Short Badge (optional)</label>
-            <input class="input-sm mono" id="acBadge" maxlength="4" placeholder="GD">
+            <input class="input-sm mono" id="acBadge" maxlength="4" value="${esc(existing ? existing.badge : '')}" placeholder="${esc(providerInfo(curProv).badge)}">
           </div>
         </div>
-        <label style="display:flex;align-items:center;gap:7px;font-size:12px;">
+        ${!isEdit ? `<label style="display:flex;align-items:center;gap:7px;font-size:12px;">
           <input type="checkbox" id="acOpenRight" checked> Open immediately in Right Pane
-        </label>
+        </label>` : ''}
       </div>
       <div class="modal-foot">
         <button class="btn" id="acCancel">Cancel</button>
-        <button class="btn primary" id="acSave">Add Storage</button>
+        <button class="btn primary" id="acSave">${isEdit ? 'Save Changes' : 'Add Storage'}</button>
       </div>
     </div>`;
     wrap.classList.remove('hidden');
@@ -3230,12 +4474,17 @@ svg { display: block; flex-shrink: 0; }
       const name = nameEl.value.trim() || baseName(pickedPath);
       const provider = provEl.value;
       const badge = badgeEl.value.trim().toUpperCase();
-      const openRight = document.getElementById('acOpenRight').checked;
+      const openRightEl = document.getElementById('acOpenRight');
+      const openRight = Boolean(openRightEl && openRightEl.checked);
       close();
-      postIpc({ cmd: 'add_custom_cloud_storage', name, path: pickedPath, provider, badge });
-      if (openRight) {
-        if (state.layout === 'single') state.layout = 'dual';
-        navigatePane('right', pickedPath);
+      if (isEdit) {
+        postIpc({ cmd: 'update_custom_cloud_storage', id: existing.id, name, path: pickedPath, provider, badge });
+      } else {
+        postIpc({ cmd: 'add_custom_cloud_storage', name, path: pickedPath, provider, badge });
+        if (openRight) {
+          if (state.layout === 'single') state.layout = 'dual';
+          navigatePane('right', pickedPath);
+        }
       }
     };
   }
@@ -3351,11 +4600,212 @@ svg { display: block; flex-shrink: 0; }
       b.onclick = () => { menu.classList.add('hidden'); items[Number(b.dataset.cidx)].act(); };
     });
   }
+  // ── Interactive Breadcrumb Subfolder & Ancestor Popover ──
+  let activeCrumbAnchor = null;
+  let crumbPopToken = 0;
+
+  function closeCrumbPopover() {
+    const pop = document.getElementById('crumbPopover');
+    if (pop) {
+      pop.classList.add('hidden');
+      pop.innerHTML = '';
+    }
+    if (activeCrumbAnchor) {
+      activeCrumbAnchor.classList.remove('open');
+      activeCrumbAnchor = null;
+    }
+  }
+
+  function positionCrumbPopover(pop, anchorEl) {
+    pop.classList.remove('hidden');
+    const rect = anchorEl.getBoundingClientRect();
+    const pw = pop.offsetWidth || 268;
+    const ph = Math.min(pop.offsetHeight || 280, 360);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 10));
+    const spaceBelow = window.innerHeight - rect.bottom - 10;
+    const top = spaceBelow >= Math.min(ph, 180) ? rect.bottom + 5 : Math.max(8, rect.top - ph - 5);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+
+  function openCrumbAncestorsPopover(anchorEl, paneId, ancestors) {
+    if (activeCrumbAnchor === anchorEl) {
+      closeCrumbPopover();
+      return;
+    }
+    closeCrumbPopover();
+    closeAiPopover();
+    activeCrumbAnchor = anchorEl;
+    anchorEl.classList.add('open');
+
+    const pop = document.getElementById('crumbPopover');
+    const chevSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>`;
+    const folderSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+
+    pop.innerHTML = `
+      <div class="cp-head">
+        <span class="cp-title">Parent Path</span>
+      </div>
+      <div class="cp-list">
+        ${ancestors.map((a) => `
+          <div class="cp-row">
+            <button class="cp-jump" data-cp-go="${esc(a.path)}" title="${esc(a.path)}">
+              ${folderSvg}
+              <span class="cp-jump-name">${esc(a.name)}</span>
+            </button>
+            <button class="cp-drill" data-cp-drill="${esc(a.path)}" title="Browse subfolders of ${esc(a.name)}">${chevSvg}</button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    positionCrumbPopover(pop, anchorEl);
+
+    pop.querySelectorAll('[data-cp-go]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        closeCrumbPopover();
+        navigatePane(paneId, b.dataset.cpGo);
+      };
+    });
+    pop.querySelectorAll('[data-cp-drill]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        const savedAnchor = anchorEl;
+        openCrumbPopover(savedAnchor, paneId, b.dataset.cpDrill, { forceOpen: true });
+      };
+    });
+  }
+
+  async function openCrumbPopover(anchorEl, paneId, dirPath, opts = {}) {
+    if (!opts.forceOpen && activeCrumbAnchor === anchorEl) {
+      closeCrumbPopover();
+      return;
+    }
+    const stack = opts.stack || [dirPath];
+    const token = ++crumbPopToken;
+    closeAiPopover();
+    if (activeCrumbAnchor && activeCrumbAnchor !== anchorEl) {
+      activeCrumbAnchor.classList.remove('open');
+    }
+    activeCrumbAnchor = anchorEl;
+    anchorEl.classList.add('open');
+
+    const pop = document.getElementById('crumbPopover');
+    const curPanePath = (panePath(paneId) || '').replace(/\/+$/, '').toLowerCase();
+    const chevSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>`;
+    const folderSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+
+    pop.innerHTML = `<div class="cp-head"><span class="cp-title">${esc(baseName(dirPath))}</span></div><div class="cp-empty">Loading folders…</div>`;
+    positionCrumbPopover(pop, anchorEl);
+
+    try {
+      const hidden = state.snap ? state.snap.config.show_hidden_files : false;
+      const entries = await callIpc('list_dir', { path: dirPath, show_hidden: hidden });
+      if (token !== crumbPopToken) return;
+      const dirs = (entries || [])
+        .filter((e) => e.is_dir)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+
+      let filterText = '';
+      const renderList = () => {
+        const q = filterText.trim().toLowerCase();
+        const shown = q ? dirs.filter((d) => d.name.toLowerCase().includes(q)) : dirs;
+        const listEl = pop.querySelector('.cp-list');
+        if (!listEl) return;
+        if (shown.length === 0) {
+          listEl.innerHTML = `<div class="cp-empty">${dirs.length === 0 ? 'No subfolders inside this folder' : 'No matching subfolders'}</div>`;
+          return;
+        }
+        listEl.innerHTML = shown.map((d) => {
+          const dp = (d.path || '').replace(/\/+$/, '').toLowerCase();
+          const isBranch = curPanePath === dp || curPanePath.startsWith(dp + '/');
+          return `<div class="cp-row ${isBranch ? 'active-branch' : ''}">
+            <button class="cp-jump" data-cp-go="${esc(d.path)}" title="Open ${esc(d.path)}">
+              ${folderSvg}
+              <span class="cp-jump-name">${esc(d.name)}</span>
+            </button>
+            <button class="cp-drill" data-cp-drill="${esc(d.path)}" title="Drill deeper into ${esc(d.name)}">${chevSvg}</button>
+          </div>`;
+        }).join('');
+
+        listEl.querySelectorAll('[data-cp-go]').forEach((b) => {
+          b.onclick = (e) => {
+            e.stopPropagation();
+            closeCrumbPopover();
+            navigatePane(paneId, b.dataset.cpGo);
+          };
+        });
+        listEl.querySelectorAll('[data-cp-drill]').forEach((b) => {
+          b.onclick = (e) => {
+            e.stopPropagation();
+            openCrumbPopover(anchorEl, paneId, b.dataset.cpDrill, {
+              forceOpen: true,
+              stack: [...stack, b.dataset.cpDrill],
+            });
+          };
+        });
+      };
+
+      const canPopBack = stack.length > 1;
+      const drilledAway = dirPath.replace(/\/+$/, '').toLowerCase() !== curPanePath;
+      pop.innerHTML = `
+        <div class="cp-head">
+          ${canPopBack ? `<button class="btn sm icon-only ghost" id="cpBack" title="Back to ${esc(baseName(stack[stack.length - 2]))}">←</button>` : ''}
+          <span class="cp-title" title="${esc(dirPath)}">${esc(baseName(dirPath))}</span>
+          ${drilledAway ? `<button class="btn sm" id="cpOpenHere" title="Open ${esc(dirPath)} in this pane">Open</button>` : ''}
+        </div>
+        ${dirs.length > 5 ? `<input class="cp-search" id="cpSearch" placeholder="Filter ${dirs.length} folders…" autocomplete="off">` : ''}
+        <div class="cp-list"></div>
+      `;
+      renderList();
+      positionCrumbPopover(pop, anchorEl);
+
+      const backBtn = document.getElementById('cpBack');
+      if (backBtn) {
+        backBtn.onclick = (e) => {
+          e.stopPropagation();
+          const prevStack = stack.slice(0, -1);
+          openCrumbPopover(anchorEl, paneId, prevStack[prevStack.length - 1], {
+            forceOpen: true,
+            stack: prevStack,
+          });
+        };
+      }
+      const openBtn = document.getElementById('cpOpenHere');
+      if (openBtn) {
+        openBtn.onclick = (e) => {
+          e.stopPropagation();
+          closeCrumbPopover();
+          navigatePane(paneId, dirPath);
+        };
+      }
+      const searchEl = document.getElementById('cpSearch');
+      if (searchEl) {
+        searchEl.onclick = (e) => e.stopPropagation();
+        searchEl.oninput = () => {
+          filterText = searchEl.value;
+          renderList();
+        };
+        searchEl.onkeydown = (e) => {
+          if (e.key === 'Escape') { e.stopPropagation(); closeCrumbPopover(); }
+        };
+        searchEl.focus();
+      }
+    } catch (err) {
+      if (token !== crumbPopToken) return;
+      pop.innerHTML = `<div class="cp-head"><span class="cp-title">${esc(baseName(dirPath))}</span></div><div class="cp-empty">${esc(err.message)}</div>`;
+    }
+  }
+
   document.addEventListener('click', (e) => {
     document.getElementById('ctxMenu').classList.add('hidden');
     const pop = document.getElementById('aiPopover');
     if (pop && !pop.contains(e.target) && !e.target.closest('#aiToolbarSplit') && !e.target.closest('#inAiSplit')) {
       pop.classList.add('hidden');
+    }
+    const cpop = document.getElementById('crumbPopover');
+    if (cpop && !cpop.contains(e.target) && !e.target.closest('.crumb-chev') && !e.target.closest('.crumb-ellipsis')) {
+      closeCrumbPopover();
     }
   });
 
@@ -3380,6 +4830,10 @@ svg { display: block; flex-shrink: 0; }
     const d = state.settingsDraft;
     d.custom_cloud_storages = Array.isArray(d.custom_cloud_storages) ? d.custom_cloud_storages : [];
     d.hidden_cloud_paths = Array.isArray(d.hidden_cloud_paths) ? d.hidden_cloud_paths : [];
+    d.project_categories = Array.isArray(d.project_categories) ? d.project_categories : [];
+    d.custom_projects = Array.isArray(d.custom_projects) ? d.custom_projects : [];
+    d.project_category_map = d.project_category_map && typeof d.project_category_map === 'object' ? d.project_category_map : {};
+    d.endpoint_labels = d.endpoint_labels && typeof d.endpoint_labels === 'object' ? d.endpoint_labels : {};
     const firstRun = !state.snap.config.setup_done;
     const snapClouds = Array.isArray(state.snap.cloud_storages) ? state.snap.cloud_storages : [];
     const hiddenSet = new Set(d.hidden_cloud_paths.map((p) => p.replace(/\/+$/, '').toLowerCase()));
@@ -3522,6 +4976,93 @@ svg { display: block; flex-shrink: 0; }
             <label class="switch"><input type="checkbox" id="stSan" ${d.sanitize_sharepoint_names ? 'checked' : ''}><span class="switch-track"></span></label>
           </div>
         </div>
+      `;
+    } else if (state.settingsTab === 'projects') {
+      const catOpts = (cur) => `<option value="">Uncategorized</option>` + d.project_categories.map((c) =>
+        `<option value="${esc(c.id)}" ${cur === c.id ? 'selected' : ''}>${esc(c.name)}</option>`
+      ).join('');
+      const colorOpts = (cur) => CAT_COLORS.map((c) =>
+        `<option value="${c.value}" ${(cur || 'cyan') === c.value ? 'selected' : ''}>${c.label}</option>`
+      ).join('');
+      const rootItems = (state.snap.project_items || []).filter((p) => !p.is_custom && !p.archived);
+      bodyHtml = `
+        <div class="field">
+          <label>Default Projects Root Folder</label>
+          <div class="hint">Subfolders created inside this folder appear automatically as Projects. You can also link external repos/folders anywhere on disk below.</div>
+          <div class="path-row"><code class="path-code">${esc(d.projects_root || '(not set)')}</code><button class="btn sm" id="stPickProj2">Choose…</button></div>
+        </div>
+
+        <div style="height:1px;background:var(--line);"></div>
+
+        <div class="field">
+          <div class="card-row">
+            <div style="flex:1;">
+              <label>Parent Categories (Collapsible Sidebar Groups)</label>
+              <div class="hint">Group Projects by client, product suite, team, or environment.</div>
+            </div>
+            <button class="btn sm primary" id="stAddCat">+ Add Category</button>
+          </div>
+          ${d.project_categories.length === 0
+            ? `<div class="hint" style="padding:4px 0;">No categories yet. Click <strong>+ Add Category</strong> to organize projects into collapsible groups.</div>`
+            : `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+                ${d.project_categories.map((c, i) => `
+                  <div class="cloud-auto-row" data-catidx="${i}">
+                    <span class="cat-dot ${CAT_COLORS.some((x) => x.value === c.color) ? c.color : 'cyan'}"></span>
+                    <input class="input-sm" style="flex:1;" data-catf="name" value="${esc(c.name)}" placeholder="Category Name">
+                    <select class="select-sm" style="width:110px;" data-catf="color">${colorOpts(c.color)}</select>
+                    <button class="btn sm icon-only ghost" data-rm-cat="${i}" title="Remove category">×</button>
+                  </div>
+                `).join('')}
+              </div>`}
+        </div>
+
+        <div style="height:1px;background:var(--line);"></div>
+
+        <div class="field">
+          <div class="card-row">
+            <div style="flex:1;">
+              <label>Linked External Projects</label>
+              <div class="hint">Register any folder on your Mac or Cloud Drive as a Project (supports Inbound routing, AI launcher, and non-destructive Archive).</div>
+            </div>
+            <button class="btn sm primary" id="stAddCustomProj">+ Link Folder</button>
+          </div>
+          ${d.custom_projects.length === 0
+            ? `<div class="hint" style="padding:4px 0;">No linked folders yet. Click <strong>+ Link Folder</strong> to point to any existing repo or workspace.</div>`
+            : `<div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+                ${d.custom_projects.map((p, i) => `
+                  <div class="cloud-edit-card" data-cpidx="${i}">
+                    <div class="cloud-edit-top" style="grid-template-columns: minmax(110px, 1.2fr) minmax(110px, 1fr) 86px 72px 26px;">
+                      <input class="input-sm" data-cpf="name" value="${esc(p.name)}" placeholder="Project Name">
+                      <select class="select-sm" data-cpf="category_id">${catOpts(p.category_id)}</select>
+                      <input class="input-sm mono" data-cpf="default_subfolder" value="${esc(p.default_subfolder)}" placeholder="data" title="Default inbox subfolder">
+                      <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);"><input type="checkbox" data-cpf-bool="archived" ${p.archived ? 'checked' : ''}> Arc</label>
+                      <button class="btn sm icon-only ghost" data-rm-cproj="${i}" title="Unlink project">×</button>
+                    </div>
+                    <div class="path-row">
+                      <code class="path-code">${esc(p.path || '(Choose project folder)')}</code>
+                      <button class="btn sm" data-pick-cproj="${i}">Choose…</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`}
+        </div>
+
+        ${rootItems.length > 0 ? `
+          <div style="height:1px;background:var(--line);"></div>
+          <div class="field">
+            <label>Projects Root Folders — Parent Category Assignment</label>
+            <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+              ${rootItems.map((rp) => {
+                const assigned = d.project_category_map[rp.name] || '';
+                return `<div class="cloud-auto-row">
+                  <strong style="min-width:120px;">${esc(rp.name)}</strong>
+                  <code class="path-code" style="color:var(--muted);">${esc(rp.path)}</code>
+                  <select class="select-sm" style="width:150px;" data-rpcat="${esc(rp.name)}">${catOpts(assigned)}</select>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
       `;
     } else if (state.settingsTab === 'targets') {
       bodyHtml = `
@@ -3670,6 +5211,24 @@ svg { display: block; flex-shrink: 0; }
         <div style="height:1px;background:var(--line);"></div>
 
         <div class="grid-2">
+          <div class="field">
+            <label>Glass Surface</label>
+            <div class="seg" id="stSegSurface" style="width:fit-content;">
+              <button data-surface="liquid" class="${th.surface === 'liquid' ? 'active' : ''}">Liquid</button>
+              <button data-surface="frosted" class="${th.surface === 'frosted' ? 'active' : ''}">Frosted</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Appearance</label>
+            <div class="seg" id="stSegTone" style="width:fit-content;">
+              <button data-tone="system" class="${th.appearance === 'system' ? 'active' : ''}">Auto</button>
+              <button data-tone="light" class="${th.appearance === 'light' ? 'active' : ''}">Light</button>
+              <button data-tone="dark" class="${th.appearance === 'dark' ? 'active' : ''}">Dark</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
           <div class="field"><label>Terminal App (for CLI tools)</label>
             <select class="select-sm" id="stTerminal">
               <option value="Terminal" ${d.terminal === 'Terminal' ? 'selected' : ''}>Terminal.app</option>
@@ -3679,7 +5238,7 @@ svg { display: block; flex-shrink: 0; }
             </select>
           </div>
           <div class="field">
-            <label>Glass Opacity (${Math.round((th.opacity ?? 0.68) * 100)}%)</label>
+            <label>Glass Opacity (<span id="stOpacityVal">${Math.round((th.opacity ?? 0.68) * 100)}%</span>)</label>
             <input type="range" id="stOpacity" min="0.20" max="0.95" step="0.01" value="${th.opacity ?? 0.68}" style="margin-top:8px;">
           </div>
         </div>
@@ -3705,6 +5264,7 @@ svg { display: block; flex-shrink: 0; }
       </div>
       <div class="modal-tabs">
         <button class="btn sm ${state.settingsTab === 'folders' ? 'active' : ''}" data-stab="folders">Bridge Folders</button>
+        <button class="btn sm ${state.settingsTab === 'projects' ? 'active' : ''}" data-stab="projects">Projects (${(state.snap.project_items || []).filter((p) => !p.archived).length})</button>
         <button class="btn sm ${state.settingsTab === 'targets' ? 'active' : ''}" data-stab="targets">Server Targets (${d.server_targets.length})</button>
         <button class="btn sm ${state.settingsTab === 'automation' ? 'active' : ''}" data-stab="automation">Automation (${d.auto_sync_pipelines.length + d.auto_route_rules.length})</button>
         <button class="btn sm ${state.settingsTab === 'apps' ? 'active' : ''}" data-stab="apps">AI Tools &amp; Glass (${(d.ai_tools || []).filter((t) => t.enabled).length})</button>
@@ -3731,6 +5291,23 @@ svg { display: block; flex-shrink: 0; }
         d.stability_ms = Math.max(400, Number(document.getElementById('stSettle').value) || 1500);
         d.watch_recursive = document.getElementById('stRec').checked;
         d.sanitize_sharepoint_names = document.getElementById('stSan').checked;
+      } else if (state.settingsTab === 'projects') {
+        wrap.querySelectorAll('[data-catidx]').forEach((row) => {
+          const c = d.project_categories[Number(row.dataset.catidx)];
+          if (!c) return;
+          row.querySelectorAll('[data-catf]').forEach((el) => { c[el.dataset.catf] = el.value; });
+        });
+        wrap.querySelectorAll('[data-cpidx]').forEach((card) => {
+          const p = d.custom_projects[Number(card.dataset.cpidx)];
+          if (!p) return;
+          card.querySelectorAll('[data-cpf]').forEach((el) => { p[el.dataset.cpf] = el.value; });
+          card.querySelectorAll('[data-cpf-bool]').forEach((el) => { p[el.dataset.cpfBool] = el.checked; });
+        });
+        wrap.querySelectorAll('[data-rpcat]').forEach((sel) => {
+          const pname = sel.dataset.rpcat;
+          if (sel.value) d.project_category_map[pname] = sel.value;
+          else delete d.project_category_map[pname];
+        });
       } else if (state.settingsTab === 'targets') {
         wrap.querySelectorAll('[data-tidx]').forEach((c) => {
           const t = d.server_targets[Number(c.dataset.tidx)];
@@ -3843,6 +5420,47 @@ svg { display: block; flex-shrink: 0; }
       document.getElementById('stAddIn').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Inbound folder', default_path: state.snap.home }); if (p && !d.inbound_folders.includes(p)) { d.inbound_folders.push(p); renderSettingsModal(); } };
       document.getElementById('stPickProj').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Projects root', default_path: d.projects_root || state.snap.home }); if (p) { d.projects_root = p; renderSettingsModal(); } };
       document.getElementById('stPickOut').onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Outbound Cloud Staging folder', default_path: d.outbound_folder || state.snap.home }); if (p) { d.outbound_folder = p; renderSettingsModal(); } };
+    } else if (state.settingsTab === 'projects') {
+      const pp2 = document.getElementById('stPickProj2');
+      if (pp2) pp2.onclick = async () => { syncDraft(); const p = await callIpc('choose_folder', { prompt: 'Choose Projects root', default_path: d.projects_root || state.snap.home }); if (p) { d.projects_root = p; renderSettingsModal(); } };
+      document.getElementById('stAddCat').onclick = () => {
+        syncDraft();
+        d.project_categories.push({ id: 'cat-' + Date.now(), name: 'New Category', color: CAT_COLORS[d.project_categories.length % CAT_COLORS.length].value });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-cat]').forEach((b) => {
+        b.onclick = () => {
+          syncDraft();
+          const removed = d.project_categories.splice(Number(b.dataset.rmCat), 1)[0];
+          if (removed) {
+            for (const p of d.custom_projects) if (p.category_id === removed.id) p.category_id = '';
+            for (const k of Object.keys(d.project_category_map)) if (d.project_category_map[k] === removed.id) delete d.project_category_map[k];
+          }
+          renderSettingsModal();
+        };
+      });
+      document.getElementById('stAddCustomProj').onclick = () => {
+        syncDraft();
+        d.custom_projects.push({ id: 'proj-' + Date.now(), name: 'Linked Project', path: '', category_id: d.project_categories[0]?.id || '', default_subfolder: 'data', archived: false });
+        renderSettingsModal();
+      };
+      wrap.querySelectorAll('[data-rm-cproj]').forEach((b) => {
+        b.onclick = () => { syncDraft(); d.custom_projects.splice(Number(b.dataset.rmCproj), 1); renderSettingsModal(); };
+      });
+      wrap.querySelectorAll('[data-pick-cproj]').forEach((b) => {
+        b.onclick = async () => {
+          syncDraft();
+          const idx = Number(b.dataset.pickCproj);
+          const cur = d.custom_projects[idx];
+          if (!cur) return;
+          const p = await callIpc('choose_folder', { prompt: 'Choose Project folder', default_path: cur.path || state.snap.home });
+          if (p) {
+            cur.path = p;
+            if (!cur.name || cur.name === 'Linked Project') cur.name = baseName(p);
+            renderSettingsModal();
+          }
+        };
+      });
     } else if (state.settingsTab === 'targets') {
       document.getElementById('stAddTarget').onclick = () => {
         syncDraft();
@@ -3868,8 +5486,21 @@ svg { display: block; flex-shrink: 0; }
       };
       wrap.querySelectorAll('[data-rm-rule]').forEach((b) => { b.onclick = () => { syncDraft(); d.auto_route_rules.splice(Number(b.dataset.rmRule), 1); renderSettingsModal(); }; });
     } else {
+      wrap.querySelectorAll('#stSegSurface button').forEach((b) => {
+        b.onclick = () => setSurfaceTheme(b.dataset.surface);
+      });
+      wrap.querySelectorAll('#stSegTone button').forEach((b) => {
+        b.onclick = () => setAppearanceTheme(b.dataset.tone);
+      });
       const op = document.getElementById('stOpacity');
-      if (op) op.oninput = () => postIpc({ cmd: 'set_opacity', value: parseFloat(op.value) });
+      if (op) op.oninput = () => {
+        const val = parseFloat(op.value);
+        if (state.snap) {
+          state.snap.config.theme.opacity = val;
+          applyTheme();
+        }
+        postIpc({ cmd: 'set_opacity', value: val });
+      };
       document.getElementById('stAddAi').onclick = () => {
         syncDraft();
         d.ai_tools = d.ai_tools || [];
@@ -4011,10 +5642,10 @@ svg { display: block; flex-shrink: 0; }
 
   // Theme toggles
   document.querySelectorAll('#segSurface button').forEach((b) => {
-    b.onclick = () => postIpc({ cmd: 'set_surface', value: b.dataset.surface });
+    b.onclick = () => setSurfaceTheme(b.dataset.surface);
   });
   document.querySelectorAll('#segTone button').forEach((b) => {
-    b.onclick = () => postIpc({ cmd: 'set_appearance', value: b.dataset.tone });
+    b.onclick = () => setAppearanceTheme(b.dataset.tone);
   });
 
   // Global Commander Keyboard Shortcuts
@@ -4068,6 +5699,7 @@ svg { display: block; flex-shrink: 0; }
         p.selected = new Set(paneRows(pid).map((r) => r.path));
         renderPane(pid);
       } else if (e.key === 'Escape') {
+        if (activeCrumbAnchor) { closeCrumbPopover(); return; }
         p.selected = new Set(); renderPane(pid);
       } else {
         const rows = paneRows(pid);

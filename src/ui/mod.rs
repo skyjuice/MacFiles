@@ -246,6 +246,11 @@ fn handle_command(
     match cmd {
         UiCommand::Ready => {
             let snap = ctrl.snapshot();
+            mf_window::apply_window_appearance(
+                window,
+                snap.config.theme.surface,
+                snap.config.theme.appearance,
+            );
             push_state(webview, &snap);
         }
         UiCommand::WindowDrag => {
@@ -548,7 +553,62 @@ fn handle_command(
             provider,
             badge,
         } => ctrl.add_custom_cloud_storage(name, path, provider, badge),
+        UiCommand::UpdateCustomCloudStorage {
+            id,
+            name,
+            path,
+            provider,
+            badge,
+        } => ctrl.update_custom_cloud_storage(id, name, path, provider, badge),
         UiCommand::RemoveCustomCloudStorage { id } => ctrl.remove_custom_cloud_storage(&id),
+        UiCommand::HideCloudStorage { path } => ctrl.hide_cloud_storage(&path),
+        UiCommand::UnhideAllCloudStorages => ctrl.unhide_all_cloud_storages(),
+        UiCommand::SetOutboundFolder { path } => ctrl.set_outbound_folder(&path),
+        UiCommand::ClearOutboundFolder => ctrl.clear_outbound_folder(),
+        UiCommand::ToggleInboundFolder { path, watch } => ctrl.toggle_inbound_folder(&path, watch),
+        UiCommand::SetEndpointLabel { path, label } => ctrl.set_endpoint_label(&path, label),
+        UiCommand::AddProjectCategory { name, color } => ctrl.add_project_category(name, color),
+        UiCommand::UpdateProjectCategory { id, name, color } => {
+            ctrl.update_project_category(&id, name, color)
+        }
+        UiCommand::RemoveProjectCategory { id } => ctrl.remove_project_category(&id),
+        UiCommand::MoveProjectCategory { id, delta } => ctrl.move_project_category(&id, delta),
+        UiCommand::AddCustomProject {
+            name,
+            path,
+            category_id,
+            default_subfolder,
+        } => ctrl.add_custom_project(name, path, category_id, default_subfolder),
+        UiCommand::UpdateCustomProject {
+            id,
+            name,
+            path,
+            category_id,
+            default_subfolder,
+        } => ctrl.update_custom_project(&id, name, path, category_id, default_subfolder),
+        UiCommand::RemoveCustomProject { id } => ctrl.remove_custom_project(&id),
+        UiCommand::ToggleCustomProjectArchive { id, archived } => {
+            ctrl.toggle_custom_project_archive(&id, archived)
+        }
+        UiCommand::CreateRootProject { name, category_id } => {
+            ctrl.create_root_project(name, category_id)
+        }
+        UiCommand::SetProjectCategory {
+            project_id,
+            is_custom,
+            project_name,
+            category_id,
+        } => ctrl.set_project_category(&project_id, is_custom, &project_name, &category_id),
+        UiCommand::AddFavorite { name, path } => ctrl.add_favorite(name, path),
+        UiCommand::RenameFavorite { id, name } => ctrl.rename_favorite(&id, name),
+        UiCommand::RemoveFavorite { id } => ctrl.remove_favorite(&id),
+        UiCommand::MoveFavorite { id, delta } => ctrl.move_favorite(&id, delta),
+        UiCommand::ResetFavorites => ctrl.reset_favorites(),
+        UiCommand::MovePinned { path, delta } => ctrl.move_pinned(&path, delta),
+        UiCommand::ArchiveProject { name } => ctrl.archive_project(&name),
+        UiCommand::UnarchiveProject { name } => ctrl.unarchive_project(&name),
+        UiCommand::RenameProject { name, new_name } => ctrl.rename_project(&name, &new_name),
+        UiCommand::TrashProject { name, archived } => ctrl.trash_project(&name, archived),
         UiCommand::StageToSharepoint {
             req_id,
             paths,

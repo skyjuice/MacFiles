@@ -10,8 +10,9 @@ use macfiles::bridge::{
     SHA256_FILENAME,
 };
 use macfiles::fs_service::{
-    compare_dirs, compute_sha256, create_zip_bundle, list_dir, move_with_policy, preview_file,
-    rename_entry, sync_diff_direction, transfer_entries, unique_path,
+    archive_project_dir, compare_dirs, compute_sha256, create_zip_bundle, list_active_projects,
+    list_archived_projects, list_dir, move_with_policy, preview_file, rename_entry,
+    sync_diff_direction, transfer_entries, unarchive_project_dir, unique_path, ARCHIVE_DIR_NAME,
 };
 use macfiles::macos::cloud_sync::{
     classify_item_status, inspect_path, inspect_transfer_sync, summarize_item_states,
@@ -23,9 +24,9 @@ use macfiles::macos::launcher::{
 };
 use macfiles::model::{
     AiTool, AiToolKind, AppConfig, AutoRouteRule, AutoSyncPipeline, CloudProvider, CloudSyncState,
-    ConflictPolicy, CustomCloudStorage, DeployReceipt, DiffState, MacFilesManifest, OneDriveKind,
-    PackageMode, RouteAction, ServerTarget, TerminalApp, TransferDirection, TransferMethod,
-    TransferMode, TransferRecord, TransferStatus,
+    ConflictPolicy, CustomCloudStorage, CustomProject, DeployReceipt, DiffState, MacFilesManifest,
+    OneDriveKind, PackageMode, ProjectCategory, RouteAction, ServerTarget, TerminalApp,
+    TransferDirection, TransferMethod, TransferMode, TransferRecord, TransferStatus,
 };
 use macfiles::paths::{
     detect_cloud_in_cloud_storage_dir, detect_cloud_storages, detect_onedrive_in_cloud_storage,
@@ -876,6 +877,113 @@ fn dynamic_cloud_storage_detection_custom_overrides_and_hiding() {
     // 4. Google Drive partial download suffixes are ignored by watcher filter
     assert!(!should_watch_file("export.csv.gdownload", &["csv".into()]));
     assert!(!should_watch_file("bundle.zip.drivedownload", &["zip".into()]));
+}
+
+#[test]
+fn project_archiving_restore_listing_and_config_favorites_compat() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("Projects");
+    fs::create_dir_all(root.join("Alpha")).unwrap();
+    fs::create_dir_all(root.join("Beta")).unwrap();
+    fs::write(root.join("Alpha").join("notes.txt"), "important").unwrap();
+
+    // Active list sees Alpha and Beta
+    assert_eq!(list_active_projects(&root), vec!["Alpha", "Beta"]);
+    assert!(list_archived_projects(&root).is_empty());
+
+    // Archive Alpha -> moves to _Archive/Alpha; active list hides _Archive
+    let archived_path = archive_project_dir(&root, "Alpha").unwrap();
+    assert_eq!(archived_path, root.join(ARCHIVE_DIR_NAME).join("Alpha"));
+    assert!(archived_path.join("notes.txt").exists());
+    assert_eq!(list_active_projects(&root), vec!["Beta"]);
+    assert_eq!(list_archived_projects(&root), vec!["Alpha"]);
+
+    // Archiving another project with the same name collides safely instead of overwriting
+    fs::create_dir_all(root.join("Alpha")).unwrap();
+    fs::write(root.join("Alpha").join("v2.txt"), "second").unwrap();
+    let second_arc = archive_project_dir(&root, "Alpha").unwrap();
+    assert!(second_arc.to_string_lossy().contains("Alpha (2)"));
+    assert_eq!(list_archived_projects(&root).len(), 2);
+
+    // Restore original Alpha back to active projects
+    let restored = unarchive_project_dir(&root, "Alpha").unwrap();
+    assert_eq!(restored, root.join("Alpha"));
+    assert!(restored.join("notes.txt").exists());
+    assert_eq!(list_active_projects(&root), vec!["Alpha", "Beta"]);
+
+    // Path traversal or reserved _Archive name is rejected
+    assert!(archive_project_dir(&root, "../escape").is_err());
+    assert!(archive_project_dir(&root, ARCHIVE_DIR_NAME).is_err());
+    assert!(unarchive_project_dir(&root, "a/b").is_err());
+
+    // Backward-compatible AppConfig JSON without favorites fields deserializes cleanly
+    let legacy_cfg: AppConfig = serde_json::from_str("{}").unwrap();
+    assert!(!legacy_cfg.favorites_initialized);
+    assert!(legacy_cfg.favorites.is_empty());
+    assert!(legacy_cfg.project_categories.is_empty());
+    assert!(legacy_cfg.custom_projects.is_empty());
+    assert!(legacy_cfg.endpoint_labels.is_empty());
+}
+
+#[test]
+fn custom_linked_projects_categories_and_inbox_routing_work_outside_projects_root() {
+    let tmp = TempDir::new().unwrap();
+    let projects_root = tmp.path().join("DefaultProjects");
+    let external_repo = tmp.path().join("Workspaces").join("MacSuitesRepo");
+    let inbox_dir = tmp.path().join("GDriveInbox");
+    fs::create_dir_all(&projects_root).unwrap();
+    fs::create_dir_all(&external_repo).unwrap();
+    fs::create_dir_all(&inbox_dir).unwrap();
+
+    let mut cfg = AppConfig::default_for_home(tmp.path());
+    cfg.projects_root = projects_root.to_string_lossy().to_string();
+    cfg.project_categories.push(ProjectCategory {
+        id: "cat-1".into(),
+        name: "MacSuites".into(),
+        color: "cyan".into(),
+    });
+    cfg.custom_projects.push(CustomProject {
+        id: "proj-ms".into(),
+        name: "MacSuites".into(),
+        path: external_repo.to_string_lossy().to_string(),
+        category_id: "cat-1".into(),
+        default_subfolder: "imports".into(),
+        archived: false,
+    });
+    cfg.endpoint_labels
+        .insert(inbox_dir.to_string_lossy().to_string(), "GDrive Inbox".into());
+
+    // resolve_project_dir picks linked custom project path by name (case-insensitive) or ID
+    assert_eq!(cfg.resolve_project_dir("MacSuites"), external_repo);
+    assert_eq!(cfg.resolve_project_dir("macsuites"), external_repo);
+    assert_eq!(cfg.resolve_project_dir("proj-ms"), external_repo);
+    // Unlinked project falls back cleanly to projects_root
+    assert_eq!(
+        cfg.resolve_project_dir("RegularProj"),
+        projects_root.join("RegularProj")
+    );
+
+    // Inbound inbox routing delivers straight to the linked external repo's subfolder
+    let incoming = inbox_dir.join("metrics.csv");
+    fs::write(&incoming, "k,v\na,1\n").unwrap();
+    let mut ledger = InboxLedger::default();
+    ledger.record_candidate(&incoming, &inbox_dir.to_string_lossy(), 8, 100);
+
+    let routed = route_inbox_file(
+        &incoming,
+        "MacSuites",
+        "imports",
+        RouteAction::Move,
+        &cfg,
+        &mut ledger,
+    )
+    .expect("routing to linked custom project should succeed");
+    assert_eq!(
+        Path::new(&routed.to),
+        external_repo.join("imports").join("metrics.csv")
+    );
+    assert!(external_repo.join("imports").join("metrics.csv").exists());
+    assert!(!incoming.exists());
 }
 
 

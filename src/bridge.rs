@@ -383,7 +383,7 @@ pub fn route_inbox_file(
         return Err("Project name cannot be empty".to_string());
     }
     let sub = subfolder.trim().trim_matches('/');
-    let base_project = PathBuf::from(&config.projects_root).join(&clean_project);
+    let base_project = config.resolve_project_dir(&clean_project);
     let dest_dir = if sub.is_empty() || sub == "." {
         base_project
     } else {

@@ -281,6 +281,8 @@ pub struct AppConfig {
     pub inbound_folders: Vec<String>,
     pub projects_root: String,
     pub outbound_folder: String,
+    pub favorites: Vec<FavoritePlace>,
+    pub favorites_initialized: bool,
     pub pinned: Vec<String>,
     pub terminal: TerminalApp,
     /// Legacy field kept for seamless migration into `ai_tools`.
@@ -288,6 +290,12 @@ pub struct AppConfig {
     pub ai_tools: Vec<AiTool>,
     pub default_ai_tool_id: String,
     pub recent_projects: Vec<String>,
+    pub project_categories: Vec<ProjectCategory>,
+    pub custom_projects: Vec<CustomProject>,
+    /// Maps auto-discovered `projects_root` folder name -> `ProjectCategory::id`.
+    pub project_category_map: HashMap<String, String>,
+    /// Maps normalized bridge endpoint path -> friendly display label.
+    pub endpoint_labels: HashMap<String, String>,
     pub custom_cloud_storages: Vec<CustomCloudStorage>,
     pub hidden_cloud_paths: Vec<String>,
     pub watch_extensions: Vec<String>,
@@ -320,12 +328,18 @@ impl AppConfig {
             inbound_folders: vec![home.join("Downloads").to_string_lossy().to_string()],
             projects_root: home.join("Projects").to_string_lossy().to_string(),
             outbound_folder: String::new(),
+            favorites: Vec::new(),
+            favorites_initialized: false,
             pinned: Vec::new(),
             terminal: TerminalApp::Terminal,
             claude_command: "claude".to_string(),
             ai_tools: Vec::new(),
             default_ai_tool_id: String::new(),
             recent_projects: Vec::new(),
+            project_categories: Vec::new(),
+            custom_projects: Vec::new(),
+            project_category_map: HashMap::new(),
+            endpoint_labels: HashMap::new(),
             custom_cloud_storages: Vec::new(),
             hidden_cloud_paths: Vec::new(),
             watch_extensions: DEFAULT_WATCH_EXTENSIONS
@@ -389,6 +403,19 @@ impl AppConfig {
         if self.recent_projects.len() > 6 {
             self.recent_projects.truncate(6);
         }
+    }
+
+    /// Resolves a project's on-disk directory: checks registered `custom_projects` first
+    /// (by name or ID), falling back to `<projects_root>/<project>`.
+    pub fn resolve_project_dir(&self, project: &str) -> PathBuf {
+        let clean = project.trim();
+        if let Some(cp) = self.custom_projects.iter().find(|p| {
+            !p.path.trim().is_empty()
+                && (p.name.eq_ignore_ascii_case(clean) || p.id == clean)
+        }) {
+            return PathBuf::from(cp.path.trim());
+        }
+        PathBuf::from(&self.projects_root).join(clean)
     }
 }
 
@@ -530,6 +557,65 @@ pub struct CloudStorageItem {
 pub struct QuickPlace {
     pub name: String,
     pub path: String,
+}
+
+/// User-manageable sidebar Favorite folder (seeded from Home/Desktop/Documents/Downloads on first launch).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct FavoritePlace {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+/// User-defined Parent Category for organizing Projects in the sidebar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ProjectCategory {
+    pub id: String,
+    pub name: String,
+    /// Accent color key: `cyan` | `emerald` | `amber` | `violet` | `blue` | `rose`.
+    pub color: String,
+}
+
+/// A user-registered Project pointing to any folder on Mac or Cloud Storage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomProject {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    /// Optional `ProjectCategory::id` (empty = uncategorized).
+    pub category_id: String,
+    /// Optional default subfolder for Inbound Inbox routing (e.g. `data`).
+    pub default_subfolder: String,
+    pub archived: bool,
+}
+
+impl Default for CustomProject {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: "Project".to_string(),
+            path: String::new(),
+            category_id: String::new(),
+            default_subfolder: "data".to_string(),
+            archived: false,
+        }
+    }
+}
+
+/// Unified Project entry returned to the UI (combining linked `custom_projects` and `projects_root` folders).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectItem {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub category_id: String,
+    pub default_subfolder: String,
+    pub is_custom: bool,
+    pub archived: bool,
+    pub exists: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
